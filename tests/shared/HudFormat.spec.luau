@@ -51,8 +51,8 @@ TestKit.test("whole health percentages are not lost to floating-point error", fu
     TestKit.expectEqual(HudFormat.formatHealth(0.9), "HEALTH 10%")
 end)
 
-TestKit.test("no proximity warning beyond 50 m or with nothing nearby", function()
-    TestKit.expectEqual(HudFormat.proximityWarning(60, true, F16.airframe), nil)
+TestKit.test("no proximity warning beyond 100 m or with nothing nearby", function()
+    TestKit.expectEqual(HudFormat.proximityWarning(110, true, F16.airframe), nil)
     TestKit.expectEqual(HudFormat.proximityWarning(math.huge, true, F16.airframe), nil)
 end)
 
@@ -60,9 +60,9 @@ TestKit.test("no proximity warning for a NaN distance", function()
     TestKit.expectEqual(HudFormat.proximityWarning(0 / 0, true, F16.airframe), nil)
 end)
 
-TestKit.test("low altitude warning at 50 m from the straight-down ray flashes at 3 Hz", function()
-    local warning = HudFormat.proximityWarning(50, true, F16.airframe)
-    assert(warning, "expected a warning at 50 m")
+TestKit.test("low altitude warning at 100 m from the straight-down ray flashes at 3 Hz", function()
+    local warning = HudFormat.proximityWarning(100, true, F16.airframe)
+    assert(warning, "expected a warning at 100 m")
     TestKit.expectEqual(warning.text, "LOW ALTITUDE")
     TestKit.expectEqual(warning.flashHz, 3)
     TestKit.expectEqual(warning.critical, false)
@@ -114,23 +114,31 @@ local function proximityFactorAt(distanceMeters: number): number
     return AirframeDamage.proximityFactor(distanceMeters, F16.airframe)
 end
 
-TestKit.test("20 g at 45 m is still losing health, so it is not protected", function()
-    TestKit.expectEqual(proximityFactorAt(45), 0.125)
-    TestKit.expectEqual(HudFormat.airframeStatus(20, proximityFactorAt(45), 0, F16.airframe), nil)
-    TestKit.expectEqual(HudFormat.airframeStatus(20, proximityFactorAt(45), 0.3, F16.airframe), nil)
+TestKit.test("20 g at 88.75 m is protected because it is inside the 100 m range", function()
+    TestKit.expectEqual(proximityFactorAt(88.75), 0.125)
+    TestKit.expectEqual(HudFormat.airframeStatus(20, proximityFactorAt(88.75), 0, F16.airframe), "PROTECTED")
+    TestKit.expectEqual(
+        HudFormat.airframeStatus(20, proximityFactorAt(88.75), 0.3, F16.airframe),
+        "PROTECTED"
+    )
+end)
+
+TestKit.test("20 g at 100 m and beyond is losing health, so it is not protected", function()
+    TestKit.expectEqual(HudFormat.airframeStatus(20, proximityFactorAt(100), 0, F16.airframe), nil)
+    TestKit.expectEqual(HudFormat.airframeStatus(20, proximityFactorAt(130), 0.3, F16.airframe), nil)
 end)
 
 TestKit.test("17 g at 10 m is protected", function()
     TestKit.expectEqual(HudFormat.airframeStatus(17, proximityFactorAt(10), 0, F16.airframe), "PROTECTED")
 end)
 
-TestKit.test("17 g at 30 m nets a small loss, so it has no status", function()
-    TestKit.expectEqual(HudFormat.airframeStatus(17, proximityFactorAt(30), 0, F16.airframe), nil)
-    TestKit.expectEqual(HudFormat.airframeStatus(17, proximityFactorAt(30), 0.3, F16.airframe), nil)
+TestKit.test("17 g at 55 m takes no damage, so it is protected", function()
+    TestKit.expectEqual(HudFormat.airframeStatus(17, proximityFactorAt(55), 0, F16.airframe), "PROTECTED")
+    TestKit.expectEqual(HudFormat.airframeStatus(17, proximityFactorAt(55), 0.3, F16.airframe), "PROTECTED")
 end)
 
-TestKit.test("16 g at 30 m nets a gain, so a damaged airframe is protected", function()
-    TestKit.expectEqual(HudFormat.airframeStatus(16, proximityFactorAt(30), 0.3, F16.airframe), "PROTECTED")
+TestKit.test("16 g at 55 m is protected while a damaged airframe repairs", function()
+    TestKit.expectEqual(HudFormat.airframeStatus(16, proximityFactorAt(55), 0.3, F16.airframe), "PROTECTED")
 end)
 
 local FLASH_TEST_FRAME_SECONDS = 1 / 60
@@ -174,4 +182,25 @@ TestKit.test("flash phase stays within one cycle and is visible in the first hal
     local phase, visible = HudFormat.advanceFlashPhase(0, 8, 10.01)
     TestKit.expectTrue(phase >= 0 and phase < 1, "phase wrapped into [0, 1)")
     TestKit.expectEqual(visible, phase < 0.5)
+end)
+
+TestKit.test("boosting near terrain is protected, even at 1 g", function()
+    TestKit.expectEqual(
+        HudFormat.airframeStatus(1, proximityFactorAt(55), 0, F16.airframe, true),
+        "PROTECTED"
+    )
+    TestKit.expectEqual(
+        HudFormat.airframeStatus(1, proximityFactorAt(10), 0.3, F16.airframe, true),
+        "PROTECTED"
+    )
+end)
+
+TestKit.test("boosting beyond 100 m is losing health, so it is not protected", function()
+    TestKit.expectEqual(HudFormat.airframeStatus(1, proximityFactorAt(100), 0, F16.airframe, true), nil)
+    TestKit.expectEqual(HudFormat.airframeStatus(1, proximityFactorAt(130), 0.3, F16.airframe, true), nil)
+end)
+
+TestKit.test("not boosting at 1 g near terrain still has no protected tag", function()
+    TestKit.expectEqual(HudFormat.airframeStatus(1, proximityFactorAt(55), 0, F16.airframe, false), nil)
+    TestKit.expectEqual(HudFormat.airframeStatus(1, proximityFactorAt(55), 0, F16.airframe), nil)
 end)

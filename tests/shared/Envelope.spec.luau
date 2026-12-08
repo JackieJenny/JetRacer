@@ -23,15 +23,17 @@ local TOP_SPEED_MAX_MACH = 1.25
 local MAX_TURN_START_AIRSPEED = 250
 local MAX_TURN_SECONDS = 10
 local MAX_TURN_END_AIRSPEED_LIMIT = 200
-local FBW_PEAK_LOAD_FACTOR_LIMIT_G = 9.5
-local FBW_PEAK_AOA_LIMIT_RAD = math.rad(26)
+local FBW_PEAK_LOAD_FACTOR_TOLERANCE_G = 0.5
+local FBW_PEAK_AOA_TOLERANCE_RAD = math.rad(1)
 
-local OVERRIDE_PULL_START_AIRSPEED = 300
-local OVERRIDE_MIN_PEAK_LOAD_FACTOR_G = 10
-
-local STALL_START_AIRSPEED = 120
-local STALL_WINDOW_SECONDS = 5
-local STALL_AOA_RAD = math.rad(30)
+local AIRBRAKE_PULL_START_AIRSPEED = 300
+local AIRBRAKE_CAP_TOLERANCE_G = 0.5
+local AIRBRAKE_RELEASE_START_AIRSPEED = 350
+local AIRBRAKE_RELEASE_SEARCH_SECONDS = 3
+local AIRBRAKE_RELEASE_LOAD_FACTOR_G = 17.5
+local AIRBRAKE_RELEASE_SETTLE_SECONDS = 1.5
+local AIRBRAKE_RELEASE_WATCH_SECONDS = 1
+local AIRBRAKE_RELEASE_MIN_HELD_G = 11
 
 local GLIDE_START_AIRSPEED = 200
 local GLIDE_SECONDS = 60
@@ -69,7 +71,7 @@ local function altitudeHoldInputs(
         roll = 0,
         yaw = 0,
         throttle = throttle,
-        limiterOverride = false,
+        airbrake = false,
     }
 end
 
@@ -110,8 +112,8 @@ local function constantInputs(inputs: Types.StickInputs): (Types.FlightState) ->
     end
 end
 
-local function fullPull(throttle: number, limiterOverride: boolean): Types.StickInputs
-    return { pitch = 1, roll = 0, yaw = 0, throttle = throttle, limiterOverride = limiterOverride }
+local function fullPull(throttle: number, airbrake: boolean): Types.StickInputs
+    return { pitch = 1, roll = 0, yaw = 0, throttle = throttle, airbrake = airbrake }
 end
 
 local function seaLevelStart(airspeed: number): Types.FlightState
@@ -190,37 +192,76 @@ TestKit.test("fbw_caps_g", function()
         constantInputs(fullPull(MILITARY_THROTTLE, false))
     )
     TestKit.expectTrue(
-        summary.peakLoadFactorG <= FBW_PEAK_LOAD_FACTOR_LIMIT_G,
-        string.format("peak load factor %.2f g at most 9.5", summary.peakLoadFactorG)
+        summary.peakLoadFactorG <= F16.fbw.maxPositiveG + FBW_PEAK_LOAD_FACTOR_TOLERANCE_G,
+        string.format("peak load factor %.2f g within the normal cap", summary.peakLoadFactorG)
     )
     TestKit.expectTrue(
-        summary.peakAoaRad <= FBW_PEAK_AOA_LIMIT_RAD,
-        string.format("peak AoA %.2f deg at most 26", math.deg(summary.peakAoaRad))
+        summary.peakLoadFactorG < F16.airframe.positiveDamageOnsetG,
+        string.format("peak load factor %.2f g below the damage onset", summary.peakLoadFactorG)
+    )
+    TestKit.expectTrue(
+        summary.peakAoaRad <= F16.fbw.maxAoaRad + FBW_PEAK_AOA_TOLERANCE_RAD,
+        string.format("peak AoA %.2f deg within the normal cap", math.deg(summary.peakAoaRad))
     )
 end)
 
-TestKit.test("override_exceeds_limits", function()
+TestKit.test("airbrake_exceeds_damage_onset", function()
     local summary = fly(
-        seaLevelStart(OVERRIDE_PULL_START_AIRSPEED),
+        seaLevelStart(AIRBRAKE_PULL_START_AIRSPEED),
         MAX_TURN_SECONDS,
         constantInputs(fullPull(MILITARY_THROTTLE, true))
     )
     TestKit.expectTrue(
-        summary.peakLoadFactorG > OVERRIDE_MIN_PEAK_LOAD_FACTOR_G,
-        string.format("override peak load factor %.2f g above 10", summary.peakLoadFactorG)
+        summary.peakLoadFactorG > F16.airframe.positiveDamageOnsetG,
+        string.format("airbrake peak load factor %.2f g above the damage onset", summary.peakLoadFactorG)
+    )
+    TestKit.expectTrue(
+        summary.peakLoadFactorG <= F16.airbrakeFbw.maxPositiveG + AIRBRAKE_CAP_TOLERANCE_G,
+        string.format("airbrake peak load factor %.2f g within the airbrake cap", summary.peakLoadFactorG)
     )
 end)
 
-TestKit.test("override_can_stall", function()
-    local summary = fly(
-        seaLevelStart(STALL_START_AIRSPEED),
-        STALL_WINDOW_SECONDS,
-        constantInputs(fullPull(MILITARY_THROTTLE, true)),
-        STALL_AOA_RAD
+TestKit.test("airbrake_release_returns_to_normal_cap", function()
+    local state = seaLevelStart(AIRBRAKE_RELEASE_START_AIRSPEED)
+    local braking = fullPull(MILITARY_THROTTLE, true)
+    local releaseLoadFactorG = -math.huge
+    for _ = 1, stepCountFor(AIRBRAKE_RELEASE_SEARCH_SECONDS) do
+        local result = Simulator.step(state, braking, F16, math.huge)
+        state = result.state
+        releaseLoadFactorG = result.telemetry.loadFactorG
+        if releaseLoadFactorG >= AIRBRAKE_RELEASE_LOAD_FACTOR_G then
+            break
+        end
+    end
+    TestKit.expectTrue(
+        releaseLoadFactorG >= AIRBRAKE_RELEASE_LOAD_FACTOR_G,
+        string.format("reached %.2f g before release", releaseLoadFactorG)
+    )
+    local settling =
+        fly(state, AIRBRAKE_RELEASE_SETTLE_SECONDS, constantInputs(fullPull(MILITARY_THROTTLE, false)))
+    TestKit.expectTrue(
+        settling.finalTelemetry.loadFactorG <= F16.fbw.maxPositiveG + AIRBRAKE_CAP_TOLERANCE_G,
+        string.format("%.2f g 1.5 s after release", settling.finalTelemetry.loadFactorG)
+    )
+    local held = fly(
+        settling.finalState,
+        AIRBRAKE_RELEASE_WATCH_SECONDS,
+        constantInputs(fullPull(MILITARY_THROTTLE, false))
+    )
+    local lowestLoadFactorG = math.huge
+    local watched = settling.finalState
+    for _ = 1, stepCountFor(AIRBRAKE_RELEASE_WATCH_SECONDS) do
+        local result = Simulator.step(watched, fullPull(MILITARY_THROTTLE, false), F16, math.huge)
+        watched = result.state
+        lowestLoadFactorG = math.min(lowestLoadFactorG, result.telemetry.loadFactorG)
+    end
+    TestKit.expectTrue(
+        held.peakLoadFactorG <= F16.fbw.maxPositiveG + AIRBRAKE_CAP_TOLERANCE_G,
+        string.format("peak %.2f g after settling stays within the normal cap", held.peakLoadFactorG)
     )
     TestKit.expectTrue(
-        summary.firstTimeAboveAoa ~= nil,
-        string.format("AoA passes 30 deg within 5 s (peak %.2f deg)", math.deg(summary.peakAoaRad))
+        lowestLoadFactorG >= AIRBRAKE_RELEASE_MIN_HELD_G,
+        string.format("lowest %.2f g after settling shows no bobble", lowestLoadFactorG)
     )
 end)
 
@@ -229,7 +270,7 @@ TestKit.test("glide_without_thrust", function()
     local summary = fly(
         start,
         GLIDE_SECONDS,
-        constantInputs({ pitch = 0, roll = 0, yaw = 0, throttle = IDLE_THROTTLE, limiterOverride = false })
+        constantInputs({ pitch = 0, roll = 0, yaw = 0, throttle = IDLE_THROTTLE, airbrake = false })
     )
     expectFiniteState(summary.finalState)
     TestKit.expectTrue(
@@ -250,7 +291,7 @@ end
 
 local function secondsUntilSideslipStaysSettled(start: Types.FlightState): number?
     local neutral: Types.StickInputs =
-        { pitch = 0, roll = 0, yaw = 0, throttle = SIDESLIP_RELEASE_THROTTLE, limiterOverride = false }
+        { pitch = 0, roll = 0, yaw = 0, throttle = SIDESLIP_RELEASE_THROTTLE, airbrake = false }
     local state = start
     local settledSince: number? = nil
     for _ = 1, stepCountFor(SIDESLIP_RELEASE_SECONDS) do

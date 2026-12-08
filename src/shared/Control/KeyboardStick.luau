@@ -10,14 +10,36 @@ export type KeyStates = {
     yawRight: boolean,
 }
 
-export type AxisState = {
+export type AxisValues = {
     pitch: number,
     roll: number,
     yaw: number,
 }
 
-local RAMP_UNITS_PER_SECOND = 4
-local RETURN_UNITS_PER_SECOND = 6
+export type AxisMix = {
+    keyValue: number,
+    authority: number,
+    held: boolean,
+    lastOutput: number,
+}
+
+export type MixState = {
+    pitch: AxisMix,
+    roll: AxisMix,
+    yaw: AxisMix,
+}
+
+export type HeldAxes = {
+    pitch: boolean,
+    roll: boolean,
+    yaw: boolean,
+}
+
+local KEY_RAMP_UNITS_PER_SECOND = 4
+local KEY_RETURN_UNITS_PER_SECOND = 6
+local AUTHORITY_RELEASE_UNITS_PER_SECOND = 6
+local FULL_AUTHORITY = 1
+local NO_AUTHORITY = 0
 
 local function keyTarget(negativeHeld: boolean, positiveHeld: boolean): number
     return (if positiveHeld then 1 else 0) - (if negativeHeld then 1 else 0)
@@ -31,31 +53,83 @@ local function moveToward(value: number, target: number, maxDelta: number): numb
     return value + math.sign(gap) * maxDelta
 end
 
-local function advanceAxis(
-    value: number,
-    negativeHeld: boolean,
-    positiveHeld: boolean,
-    frameSeconds: number
-): number
-    local target = keyTarget(negativeHeld, positiveHeld)
-    local rate = if negativeHeld or positiveHeld then RAMP_UNITS_PER_SECOND else RETURN_UNITS_PER_SECOND
-    return moveToward(value, target, rate * frameSeconds)
+local function initialAxis(): AxisMix
+    return { keyValue = 0, authority = NO_AUTHORITY, held = false, lastOutput = 0 }
 end
 
-function KeyboardStick.initial(): AxisState
-    return { pitch = 0, roll = 0, yaw = 0 }
-end
-
-function KeyboardStick.advance(axes: AxisState, keys: KeyStates, frameSeconds: number): AxisState
+local function heldAxisMix(previous: AxisMix, target: number, frameSeconds: number): AxisMix
+    local startingKeyValue = if previous.held then previous.keyValue else previous.lastOutput
     return {
-        pitch = advanceAxis(axes.pitch, keys.pitchDown, keys.pitchUp, frameSeconds),
-        roll = advanceAxis(axes.roll, keys.rollLeft, keys.rollRight, frameSeconds),
-        yaw = advanceAxis(axes.yaw, keys.yawLeft, keys.yawRight, frameSeconds),
+        keyValue = moveToward(startingKeyValue, target, KEY_RAMP_UNITS_PER_SECOND * frameSeconds),
+        authority = FULL_AUTHORITY,
+        held = true,
+        lastOutput = previous.lastOutput,
     }
 end
 
-function KeyboardStick.isManual(keys: KeyStates): boolean
-    return keys.pitchDown or keys.pitchUp or keys.rollLeft or keys.rollRight or keys.yawLeft or keys.yawRight
+local function releasedAxisMix(previous: AxisMix, frameSeconds: number): AxisMix
+    return {
+        keyValue = moveToward(previous.keyValue, 0, KEY_RETURN_UNITS_PER_SECOND * frameSeconds),
+        authority = moveToward(
+            previous.authority,
+            NO_AUTHORITY,
+            AUTHORITY_RELEASE_UNITS_PER_SECOND * frameSeconds
+        ),
+        held = false,
+        lastOutput = previous.lastOutput,
+    }
+end
+
+local function blendedOutput(axis: AxisMix, instructorValue: number): number
+    if axis.authority == NO_AUTHORITY then
+        return instructorValue
+    end
+    return instructorValue * (FULL_AUTHORITY - axis.authority) + axis.keyValue * axis.authority
+end
+
+local function mixAxis(
+    previous: AxisMix,
+    negativeHeld: boolean,
+    positiveHeld: boolean,
+    instructorValue: number,
+    frameSeconds: number
+): (AxisMix, number)
+    local advanced = if negativeHeld or positiveHeld
+        then heldAxisMix(previous, keyTarget(negativeHeld, positiveHeld), frameSeconds)
+        else releasedAxisMix(previous, frameSeconds)
+    local output = blendedOutput(advanced, instructorValue)
+    advanced.lastOutput = output
+    return advanced, output
+end
+
+function KeyboardStick.initial(): MixState
+    return { pitch = initialAxis(), roll = initialAxis(), yaw = initialAxis() }
+end
+
+function KeyboardStick.mix(
+    state: MixState,
+    keys: KeyStates,
+    instructor: AxisValues,
+    frameSeconds: number
+): (MixState, AxisValues)
+    local pitchMix, pitchOutput =
+        mixAxis(state.pitch, keys.pitchDown, keys.pitchUp, instructor.pitch, frameSeconds)
+    local rollMix, rollOutput =
+        mixAxis(state.roll, keys.rollLeft, keys.rollRight, instructor.roll, frameSeconds)
+    local yawMix, yawOutput = mixAxis(state.yaw, keys.yawLeft, keys.yawRight, instructor.yaw, frameSeconds)
+    return { pitch = pitchMix, roll = rollMix, yaw = yawMix }, {
+        pitch = pitchOutput,
+        roll = rollOutput,
+        yaw = yawOutput,
+    }
+end
+
+function KeyboardStick.heldAxes(keys: KeyStates): HeldAxes
+    return {
+        pitch = keys.pitchDown or keys.pitchUp,
+        roll = keys.rollLeft or keys.rollRight,
+        yaw = keys.yawLeft or keys.yawRight,
+    }
 end
 
 return KeyboardStick

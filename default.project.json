@@ -11,6 +11,9 @@
             "$className": "Workspace",
             "$properties": {
                 "StreamingEnabled": false
+            },
+            "$attributes": {
+                "SelectedMap": "Canyon"
             }
         },
         "StarterPlayer": {

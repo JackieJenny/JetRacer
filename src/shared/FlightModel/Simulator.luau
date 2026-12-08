@@ -101,7 +101,8 @@ local function sanitizedInputs(state: Types.FlightState, inputs: Types.StickInpu
         roll = stickAxis(inputs.roll),
         yaw = stickAxis(inputs.yaw),
         throttle = math.clamp(finiteOr(inputs.throttle, state.engineSpool), 0, 1),
-        limiterOverride = inputs.limiterOverride == true,
+        airbrake = inputs.airbrake == true,
+        boost = inputs.boost == true,
     }
 end
 
@@ -121,9 +122,15 @@ function Simulator.step(
 
     local aero = Aerodynamics.compute(state, config)
     local densityRatio = Atmosphere.densityAt(state.position.y) / SEA_LEVEL_DENSITY
-    local thrustN = Engine.thrust(state.engineSpool, aero.mach, densityRatio, config)
+    local boostThrustN = if appliedInputs.boost
+        then Engine.boostThrust(aero.mach, densityRatio, config)
+        else 0
+    local thrustN = Engine.thrust(state.engineSpool, aero.mach, densityRatio, config) + boostThrustN
+    local airframeForceBody = if appliedInputs.airbrake
+        then Vec3.add(aero.forceBody, Aerodynamics.airbrakeForceBody(aero, config))
+        else aero.forceBody
     local specificForceBody =
-        Vec3.scale(Vec3.add(aero.forceBody, Vec3.scale(THRUST_DIRECTION_BODY, thrustN)), 1 / config.massKg)
+        Vec3.scale(Vec3.add(airframeForceBody, Vec3.scale(THRUST_DIRECTION_BODY, thrustN)), 1 / config.massKg)
     local loadFactorG = specificForceBody.y / GRAVITY_METERS_PER_SECOND_SQUARED
 
     local telemetry: Types.Telemetry = {
@@ -154,7 +161,8 @@ function Simulator.step(
                 loadFactorG,
                 sanitizedProximity,
                 config.airframe,
-                dt
+                dt,
+                appliedInputs.boost
             ),
             simTime = state.simTime + dt,
         },

@@ -13,58 +13,132 @@ local function keys(held: { [string]: boolean }): KeyboardStick.KeyStates
     }
 end
 
-TestKit.test("pitch up held ramps at 4 per second and clamps at 1", function()
-    local axes = KeyboardStick.advance(KeyboardStick.initial(), keys({ pitchUp = true }), 0.1)
-    TestKit.expectNear(axes.pitch, 0.4, 1e-12)
-    local clamped = KeyboardStick.advance(KeyboardStick.initial(), keys({ pitchUp = true }), 1)
-    TestKit.expectEqual(clamped.pitch, 1)
+local function instructor(pitch: number, roll: number, yaw: number): KeyboardStick.AxisValues
+    return { pitch = pitch, roll = roll, yaw = yaw }
+end
+
+local function axisMix(
+    keyValue: number,
+    authority: number,
+    held: boolean,
+    lastOutput: number
+): KeyboardStick.AxisMix
+    return { keyValue = keyValue, authority = authority, held = held, lastOutput = lastOutput }
+end
+
+local function stateWithRoll(rollMix: KeyboardStick.AxisMix): KeyboardStick.MixState
+    local state = KeyboardStick.initial()
+    state.roll = rollMix
+    return state
+end
+
+TestKit.test("with no keys the output is exactly the instructor on every axis", function()
+    local _, output =
+        KeyboardStick.mix(KeyboardStick.initial(), keys({}), instructor(0.31, -0.62, 0.17), 1 / 60)
+    TestKit.expectEqual(output.pitch, 0.31)
+    TestKit.expectEqual(output.roll, -0.62)
+    TestKit.expectEqual(output.yaw, 0.17)
 end)
 
-TestKit.test("pitch down held gives a negative pitch", function()
-    local axes = KeyboardStick.advance(KeyboardStick.initial(), keys({ pitchDown = true }), 0.1)
-    TestKit.expectNear(axes.pitch, -0.4, 1e-12)
+TestKit.test("pressing a key seeds from the last output and ramps toward the key at 4 per second", function()
+    local state = KeyboardStick.mix(KeyboardStick.initial(), keys({}), instructor(0, 0.6, 0), 1 / 60)
+    local _, output = KeyboardStick.mix(state, keys({ rollRight = true }), instructor(0, 0.6, 0), 0.05)
+    TestKit.expectNear(output.roll, 0.8, 1e-12)
 end)
 
-TestKit.test("roll and yaw keys drive their own axes with the right signs", function()
-    local axes =
-        KeyboardStick.advance(KeyboardStick.initial(), keys({ rollRight = true, yawLeft = true }), 0.1)
-    TestKit.expectNear(axes.roll, 0.4, 1e-12)
-    TestKit.expectNear(axes.yaw, -0.4, 1e-12)
-    TestKit.expectEqual(axes.pitch, 0)
+TestKit.test("pressing the opposite key ramps down from the seeded output", function()
+    local state = KeyboardStick.mix(KeyboardStick.initial(), keys({}), instructor(0, 0.6, 0), 1 / 60)
+    local _, output = KeyboardStick.mix(state, keys({ rollLeft = true }), instructor(0, 0.6, 0), 0.1)
+    TestKit.expectNear(output.roll, 0.2, 1e-12)
 end)
 
-TestKit.test("released axis decays at 6 per second and stops exactly at 0", function()
-    local released = keys({})
-    local partway = KeyboardStick.advance({ pitch = 1, roll = 0, yaw = 0 }, released, 0.1)
-    TestKit.expectNear(partway.pitch, 0.4, 1e-12)
-    local settled = KeyboardStick.advance({ pitch = 1, roll = 0, yaw = 0 }, released, 1)
-    TestKit.expectEqual(settled.pitch, 0)
-    local negative = KeyboardStick.advance({ pitch = -1, roll = 0, yaw = 0 }, released, 1)
-    TestKit.expectEqual(negative.pitch, 0)
-end)
-
-TestKit.test("both keys on one axis held decay toward 0 without crossing it", function()
-    local both = keys({ rollLeft = true, rollRight = true })
-    local axes = { pitch = 0, roll = 0.5, yaw = 0 }
-    local previous = axes.roll
-    for _ = 1, 30 do
-        axes = KeyboardStick.advance(axes, both, 1 / 60)
-        TestKit.expectTrue(axes.roll <= previous and axes.roll >= 0, "monotonic decay to 0")
-        previous = axes.roll
+TestKit.test("a held key on one axis leaves the other axes exactly on the instructor", function()
+    local rollRightHeld = keys({ rollRight = true })
+    local steady = instructor(0.44, -0.2, -0.13)
+    local state, output = KeyboardStick.mix(KeyboardStick.initial(), rollRightHeld, steady, 1 / 60)
+    for _ = 2, 30 do
+        state, output = KeyboardStick.mix(state, rollRightHeld, steady, 1 / 60)
     end
-    TestKit.expectEqual(axes.roll, 0)
+    TestKit.expectEqual(output.roll, 1)
+    TestKit.expectEqual(output.pitch, 0.44)
+    TestKit.expectEqual(output.yaw, -0.13)
 end)
 
-TestKit.test("a single huge step lands exactly on the target", function()
-    local toTarget = KeyboardStick.advance({ pitch = -1, roll = 0, yaw = 0 }, keys({ pitchUp = true }), 10)
-    TestKit.expectEqual(toTarget.pitch, 1)
-    local toCentre = KeyboardStick.advance({ pitch = 0.7, roll = -0.3, yaw = 1 }, keys({}), 10)
-    TestKit.expectEqual(toCentre.pitch, 0)
-    TestKit.expectEqual(toCentre.roll, 0)
-    TestKit.expectEqual(toCentre.yaw, 0)
+TestKit.test("releasing a key blends back to the instructor at 6 per second", function()
+    local released = stateWithRoll(axisMix(1, 1, true, 1))
+    local partway, partwayOutput = KeyboardStick.mix(released, keys({}), instructor(0, 0, 0), 0.1)
+    TestKit.expectNear(partway.roll.authority, 0.4, 1e-12)
+    TestKit.expectNear(partway.roll.keyValue, 0.4, 1e-12)
+    TestKit.expectNear(partwayOutput.roll, 0.16, 1e-12)
+    local _, settledOutput = KeyboardStick.mix(released, keys({}), instructor(0, -0.35, 0), 1)
+    TestKit.expectEqual(settledOutput.roll, -0.35)
 end)
 
-TestKit.test("manual mode is off with no keys and on with only Q held", function()
-    TestKit.expectEqual(KeyboardStick.isManual(keys({})), false)
-    TestKit.expectEqual(KeyboardStick.isManual(keys({ yawLeft = true })), true)
+TestKit.test("the release blend has no jump from one frame to the next", function()
+    local state = stateWithRoll(axisMix(1, 1, true, 1))
+    local previousOutput = 1
+    local frameSeconds = 1 / 60
+    local largestKeyToInstructorGap = 2
+    local releaseRatePerSecond = 6
+    local largestStepAllowed = releaseRatePerSecond * frameSeconds * (largestKeyToInstructorGap + 1)
+    for _ = 1, 30 do
+        local output
+        state, output = KeyboardStick.mix(state, keys({}), instructor(0, -0.5, 0), frameSeconds)
+        TestKit.expectTrue(
+            math.abs(output.roll - previousOutput) <= largestStepAllowed,
+            "smooth release step"
+        )
+        previousOutput = output.roll
+    end
+    TestKit.expectEqual(previousOutput, -0.5)
+end)
+
+TestKit.test("re-pressing mid-blend moves at most 4 times dt from the previous output", function()
+    local state = stateWithRoll(axisMix(1, 1, true, 1))
+    local releaseOutput
+    state, releaseOutput = KeyboardStick.mix(state, keys({}), instructor(0, -0.5, 0), 0.05)
+    local frameSeconds = 1 / 60
+    local _, pressOutput =
+        KeyboardStick.mix(state, keys({ rollLeft = true }), instructor(0, -0.5, 0), frameSeconds)
+    TestKit.expectTrue(
+        math.abs(pressOutput.roll - releaseOutput.roll) <= 4 * frameSeconds + 1e-12,
+        "no jump on re-press"
+    )
+end)
+
+TestKit.test("both keys on one axis decay toward 0 without crossing it and keep authority", function()
+    local both = keys({ rollLeft = true, rollRight = true })
+    local state = stateWithRoll(axisMix(0.5, 1, true, 0.5))
+    local previous = 0.5
+    for _ = 1, 30 do
+        local output
+        state, output = KeyboardStick.mix(state, both, instructor(0, 0.9, 0), 1 / 60)
+        TestKit.expectTrue(output.roll <= previous and output.roll >= 0, "monotonic decay to 0")
+        TestKit.expectEqual(state.roll.authority, 1)
+        previous = output.roll
+    end
+    TestKit.expectEqual(previous, 0)
+end)
+
+TestKit.test("a single huge step lands every value exactly on its target", function()
+    local pressed = KeyboardStick.mix(KeyboardStick.initial(), keys({}), instructor(-1, 0, 0), 1 / 60)
+    local heldState, heldOutput =
+        KeyboardStick.mix(pressed, keys({ pitchUp = true }), instructor(-1, 0, 0), 10)
+    TestKit.expectEqual(heldOutput.pitch, 1)
+    TestKit.expectEqual(heldState.pitch.authority, 1)
+    local releasedState, releasedOutput = KeyboardStick.mix(heldState, keys({}), instructor(0.25, 0, 0), 10)
+    TestKit.expectEqual(releasedOutput.pitch, 0.25)
+    TestKit.expectEqual(releasedState.pitch.authority, 0)
+    TestKit.expectEqual(releasedState.pitch.keyValue, 0)
+end)
+
+TestKit.test("heldAxes reports only the axes with a key down", function()
+    local none = KeyboardStick.heldAxes(keys({}))
+    TestKit.expectEqual(none.pitch, false)
+    TestKit.expectEqual(none.roll, false)
+    TestKit.expectEqual(none.yaw, false)
+    local some = KeyboardStick.heldAxes(keys({ yawLeft = true, pitchDown = true }))
+    TestKit.expectEqual(some.pitch, true)
+    TestKit.expectEqual(some.roll, false)
+    TestKit.expectEqual(some.yaw, true)
 end)

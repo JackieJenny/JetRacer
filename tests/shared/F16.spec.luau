@@ -77,10 +77,26 @@ TestKit.test("static afterburner thrust is 129 kN", function()
 end)
 
 TestKit.test("fly-by-wire limits match the constraints", function()
-    TestKit.expectEqual(F16.fbw.maxPositiveG, 9.0)
-    TestKit.expectEqual(F16.fbw.maxNegativeG, -3.0)
-    TestKit.expectEqual(F16.fbw.maxAoaRad, math.rad(25))
-    TestKit.expectEqual(F16.fbw.maxRollRateRadPerSec, 4)
+    TestKit.expectEqual(F16.fbw.maxPositiveG, 12)
+    TestKit.expectEqual(F16.fbw.maxNegativeG, -4)
+    TestKit.expectEqual(F16.fbw.maxAoaRad, math.rad(28))
+    TestKit.expectEqual(F16.fbw.maxRollRateRadPerSec, 5.5)
+    TestKit.expectEqual(F16.airbrakeFbw.maxPositiveG, 20)
+    TestKit.expectEqual(F16.airbrakeFbw.maxAoaRad, math.rad(35))
+end)
+
+TestKit.test("airbrake limits raise G and AoA above normal and past the damage onset", function()
+    TestKit.expectTrue(
+        F16.airbrakeFbw.maxPositiveG > F16.airframe.positiveDamageOnsetG,
+        "airbrake G cap past onset"
+    )
+    TestKit.expectTrue(F16.airbrakeFbw.maxAoaRad > F16.fbw.maxAoaRad, "airbrake AoA cap above normal")
+    TestKit.expectEqual(F16.airbrakeFbw.maxNegativeG, F16.fbw.maxNegativeG)
+    TestKit.expectEqual(F16.airbrakeFbw.maxRollRateRadPerSec, F16.fbw.maxRollRateRadPerSec)
+end)
+
+TestKit.test("lift scale is game-tuned between 1.3 and 1.5", function()
+    TestKit.expectTrue(F16.liftScale >= 1.3 and F16.liftScale <= 1.5, "lift scale in range")
 end)
 
 TestKit.test("mass properties match the Stevens and Lewis starting data", function()
@@ -105,7 +121,7 @@ end)
 
 TestKit.test("identity and versioning fields", function()
     TestKit.expectEqual(F16.id, "F16")
-    TestKit.expectEqual(F16.flightModelVersion, 1)
+    TestKit.expectEqual(F16.flightModelVersion, 2)
 end)
 
 TestKit.test("collision box encloses the visible jet model", function()
@@ -127,4 +143,9 @@ TestKit.test("airframe proximity band and rates are sane", function()
     )
     TestKit.expectTrue(airframe.damagePerGPerSecond > 0, "damage rate is positive")
     TestKit.expectTrue(airframe.healPerSecond > 0, "heal rate is positive")
+end)
+
+TestKit.test("boost is stronger than the afterburner and costs airframe health", function()
+    TestKit.expectTrue(F16.boostThrustMultiplier > 1, "boost thrust multiplier is above 1")
+    TestKit.expectTrue(F16.airframe.boostDamagePerSecond > 0, "boost damage rate is positive")
 end)

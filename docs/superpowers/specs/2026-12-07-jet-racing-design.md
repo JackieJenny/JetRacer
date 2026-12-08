@@ -132,7 +132,7 @@ roblox-jet-game/
   - Gravity.
   - **Air density** from altitude (ISA). It matters little at low altitude, but keep it.
 - **Fly-by-wire limits (F-16-realistic):** G limiter around +9 / −3 g and an AoA limiter around 25°. These shape how the jet feels and stop the instructor from stalling it casually, while hard maneuvers still bleed energy heavily.
-- **Limiter override (owner decision):** **holding Shift** lifts the G and AoA limits. The jet can then pull to its aerodynamic limits, so it can stall, depart and over-G. `limiterOverride` is a field of `StickInputs`, so manual mode gets it for free.
+- **Limiter override: superseded (owner decision, 2026-12-09).** Space is now an airbrake, which adds drag and raises the caps to +20 G and 35°. The direct-control override is gone. The normal limits are now +12 / −4 G and 28° AoA. See `2026-12-09-tight-turning-airbrake-design.md`.
 - **No airframe damage (owner decision).** Over-G costs the pilot, not the jet.
 - **Pilot G model (owner decision: the cost of over-G is a pilot effect):** a G-tolerance model with onset over time. Sustained high positive G builds into greyout, then tunnel vision, then blackout. Sustained negative G builds into redout. Recovery happens over time once G is relieved.
   - *Builder's call, owner to check:* at full blackout (G-LOC) the pilot **loses control**. Stick inputs go to neutral and throttle holds until consciousness returns after a short recovery period. At 300 m/s, low down, that usually means a crash, which makes abusing Shift a real gamble. Below full blackout the effects are visual only.

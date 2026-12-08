@@ -13,7 +13,8 @@ export type StickInputs = {
     roll: number,
     yaw: number,
     throttle: number,
-    limiterOverride: boolean,
+    airbrake: boolean,
+    boost: boolean?,
 }
 
 export type AirframeState = {
@@ -28,6 +29,7 @@ export type AirframeLimits = {
     fullProximityMeters: number,
     proximityRangeMeters: number,
     healPerSecond: number,
+    boostDamagePerSecond: number,
 }
 
 export type InertiaKgM2 = { xx: number, yy: number, zz: number, xz: number }
@@ -52,10 +54,12 @@ export type AircraftConfig = {
     meanChordM: number,
     inertia: InertiaKgM2,
     liftCoefficient: Table2D,
+    liftScale: number,
     sideForcePerBeta: number,
     zeroLiftDrag: Table1D,
     inducedDragFactor: number,
     highAlphaDragCoefficient: number,
+    airbrakeDragCoefficient: number,
     pitchStability: number,
     yawStability: number,
     rollDamping: number,
@@ -66,8 +70,10 @@ export type AircraftConfig = {
     actuatorRateRadPerSec: number,
     militaryThrustN: Table1D,
     afterburnerThrustN: Table1D,
+    boostThrustMultiplier: number,
     spoolTimeConstantSec: number,
     fbw: FlyByWireLimits,
+    airbrakeFbw: FlyByWireLimits,
     airframe: AirframeLimits,
     collisionBox: CollisionBox,
     flightModelVersion: number,

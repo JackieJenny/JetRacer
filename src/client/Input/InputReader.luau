@@ -9,11 +9,10 @@ local Quat = require(Shared.Math.Quat)
 local Vec3 = require(Shared.Math.Vec3)
 
 local MOUSE_SENSITIVITY_RAD_PER_PIXEL = 0.0025
-local THROTTLE_RATE_PER_SECOND = 0.5
+local THROTTLE_PER_SCROLL_NOTCH = 0.05
 local INITIAL_THROTTLE = 0.9
-local THROTTLE_UP_KEY = Enum.KeyCode.LeftShift
-local THROTTLE_DOWN_KEY = Enum.KeyCode.LeftControl
-local LIMITER_OVERRIDE_KEY = Enum.KeyCode.Space
+local BOOST_KEY = Enum.KeyCode.LeftShift
+local AIRBRAKE_KEY = Enum.KeyCode.Space
 local PITCH_DOWN_KEY = Enum.KeyCode.W
 local PITCH_UP_KEY = Enum.KeyCode.S
 local ROLL_LEFT_KEY = Enum.KeyCode.A
@@ -29,8 +28,10 @@ export type InputReader = typeof(setmetatable(
     {} :: {
         aim: Quat.Quat,
         throttleSetting: number,
+        pendingScrollNotches: number,
         restartRequested: boolean,
-        limiterOverrideHeld: boolean,
+        airbrakeKeyHeld: boolean,
+        boostKeyHeld: boolean,
         flightKeys: KeyboardStick.KeyStates,
     },
     InputReader
@@ -59,13 +60,20 @@ function InputReader.new(): InputReader
     local self = setmetatable({
         aim = Quat.identity,
         throttleSetting = INITIAL_THROTTLE,
+        pendingScrollNotches = 0,
         restartRequested = false,
-        limiterOverrideHeld = false,
+        airbrakeKeyHeld = false,
+        boostKeyHeld = false,
         flightKeys = readFlightKeys(),
     }, InputReader)
     UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessedEvent: boolean)
         if not gameProcessedEvent and input.KeyCode == RESTART_KEY then
             self.restartRequested = true
+        end
+    end)
+    UserInputService.InputChanged:Connect(function(input: InputObject, gameProcessedEvent: boolean)
+        if not gameProcessedEvent and input.UserInputType == Enum.UserInputType.MouseWheel then
+            self.pendingScrollNotches += input.Position.Z
         end
     end)
     return self
@@ -74,6 +82,7 @@ end
 function InputReader.reset(self: InputReader, aimDirection: Vec3.Vec3)
     self.aim = AimOrientation.fromDirection(aimDirection)
     self.throttleSetting = INITIAL_THROTTLE
+    self.pendingScrollNotches = 0
 end
 
 function InputReader.update(self: InputReader, frameSeconds: number)
@@ -83,12 +92,12 @@ function InputReader.update(self: InputReader, frameSeconds: number)
         AimOrientation.rotateByMouse(self.aim, mouseDelta.X, mouseDelta.Y, MOUSE_SENSITIVITY_RAD_PER_PIXEL)
     self.aim = AimOrientation.relevel(rotatedAim, frameSeconds)
 
-    local throttleDirection = (if isKeyHeld(THROTTLE_UP_KEY) then 1 else 0)
-        - (if isKeyHeld(THROTTLE_DOWN_KEY) then 1 else 0)
-    self.limiterOverrideHeld = isKeyHeld(LIMITER_OVERRIDE_KEY)
+    self.airbrakeKeyHeld = isKeyHeld(AIRBRAKE_KEY)
+    self.boostKeyHeld = isKeyHeld(BOOST_KEY)
     self.flightKeys = readFlightKeys()
     self.throttleSetting =
-        math.clamp(self.throttleSetting + throttleDirection * THROTTLE_RATE_PER_SECOND * frameSeconds, 0, 1)
+        math.clamp(self.throttleSetting + self.pendingScrollNotches * THROTTLE_PER_SCROLL_NOTCH, 0, 1)
+    self.pendingScrollNotches = 0
 end
 
 function InputReader.aimOrientation(self: InputReader): Quat.Quat
@@ -103,8 +112,12 @@ function InputReader.throttle(self: InputReader): number
     return self.throttleSetting
 end
 
-function InputReader.overrideHeld(self: InputReader): boolean
-    return self.limiterOverrideHeld
+function InputReader.airbrakeHeld(self: InputReader): boolean
+    return self.airbrakeKeyHeld
+end
+
+function InputReader.boosting(self: InputReader): boolean
+    return self.boostKeyHeld
 end
 
 function InputReader.keyStates(self: InputReader): KeyboardStick.KeyStates

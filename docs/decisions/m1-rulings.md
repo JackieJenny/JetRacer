@@ -294,3 +294,23 @@ Design: [docs/superpowers/specs/2026-12-08-keyboard-controls-design.md](../super
 - **HUD:** a "MANUAL" tag shows just below the OVERRIDE label while keys are in control.
 - **Chat:** flight, throttle and override keys are ignored while a text box (chat) has focus.
 - The ramp and the manual-mode rule live in `src/shared/Control/KeyboardStick.luau` and are unit-tested. The key wiring, controller switch and HUD tag are wiring and UI, so per the testing rule they are checked in playtest (checklist 1.10), not by unit tests.
+
+## M1.7 owner changes (scroll throttle and boost)
+
+- **Throttle is on the scroll wheel.** Each notch moves it 0.05 (builder's proposal; 20 notches full range), scroll up = more. It starts at 0.9 and resets on respawn. **Left Shift and Left Ctrl no longer change the throttle**: this supersedes the throttle part of M1.3 and the keyboard-controls design.
+- **Boost: hold Left Shift.** While held it adds extra thrust of (`boostThrustMultiplier` - 1) times the afterburner thrust, scaled by air density. The multiplier is 2, so boost roughly doubles afterburner thrust, whatever the throttle is. There is no charge or cooldown. Both are builder's proposals to tune in playtest.
+- **Boost costs health by the same rules as over-G.** It deals `boostDamagePerSecond` = 0.15 per second (about 6.7 s from full health to destroyed) and adds to any over-G damage. Within 100 m of terrain it deals nothing and the airframe repairs, exactly like over-G (M1.6). Beyond 100 m it takes the full rate.
+- **HUD:** a BOOST tag shows while the key is held. Inside the 100 m zone the airframe status reads PROTECTED while boosting.
+- **Anti-cheat:** `boost` is sanitised in the shared step (only `true` counts), so the server re-simulation in M2 cannot be fed a non-boolean.
+- **Measured in the real simulator** (instructor flying straight, full throttle, sea-level-ish): from 250 m/s, 12 s later it reaches 454 m/s (Mach 1.34) boosted against 353 m/s without; from 150 m/s it reaches 412 m/s against 292 m/s.
+
+## M1.3 per-axis keyboard override (2026-12-09)
+
+Design: [docs/superpowers/specs/2026-12-08-keyboard-controls-design.md](../superpowers/specs/2026-12-08-keyboard-controls-design.md) (revision 2026-12-09). Plan: [docs/superpowers/plans/2026-12-09-per-axis-keyboard-override.md](../superpowers/plans/2026-12-09-per-axis-keyboard-override.md).
+
+- **Owner decision: keys override per axis, as in War Thunder.** This replaces the M1.3 rule that any flight key took all three axes and bypassed the instructor. Research into War Thunder's mouse aim found that the instructor always flies the plane, a key overrides only its own axis (bank with A/D while the instructor keeps pulling toward the mouse), and the aim point is not moved by keys, so the plane returns to it on release.
+- **Blend (builder's proposal):** each axis has a key authority from 0 to 1, and its stick is `instructor × (1 − authority) + key × authority`. On a key press the authority goes to 1 and the key value is seeded from that axis's last output, then ramps at 4 per second, so there's no jump. With no key held, the key value and the authority both fall at 6 per second, blending back to the instructor in about 0.17 s. Both keys on one axis count as held with target 0. The mixer resets on respawn and crash.
+- **Ruling during the build:** the plan's draft test bounded one release frame's step at `12 × dt`. With both the key value and the authority falling at 6 per second the true bound is `6 × dt × (|key − instructor| + 1)`, up to `18 × dt`. The test now uses that derived bound. The blend is continuous either way; this only corrected the test's arithmetic.
+- **HUD:** the MANUAL tag lists the held axes (`MANUAL PITCH ROLL YAW`) and uses a wider label so the longest text fits.
+- **Unchanged:** `MouseAimInstructor`, fly-by-wire, the simulator, `StickInputs`, `InputReader`, the scroll throttle, boost and the Space override.
+- The mixer lives in `src/shared/Control/KeyboardStick.luau` and is unit-tested (10 tests). The controller wiring and HUD tag are checked in playtest (checklist 1.10).

@@ -10,11 +10,11 @@ local BODY_UP = Vec3.new(0, 1, 0)
 local WORLD_UP = Vec3.new(0, 1, 0)
 local DIRECTLY_BEHIND_TOLERANCE = 1e-6
 
-local AIM_ROLL_FULL_AUTHORITY_ANGLE_RAD = math.rad(15)
+local AIM_ROLL_FULL_AUTHORITY_ANGLE_RAD = math.rad(8)
 local ROLL_ANGLE_GAIN_PER_SEC = 2.5
 local ROLL_RATE_DAMPING_GAIN = 1.0
-local PITCH_ANGLE_GAIN_PER_SEC = 1.6
-local PITCH_RATE_DAMPING_GAIN = 0.6
+local PITCH_ANGLE_GAIN_PER_SEC = 2.2
+local PITCH_RATE_DAMPING_GAIN = 0.5
 local YAW_ANGLE_GAIN_PER_RAD = 4
 local MAX_YAW_STICK = 0.3
 
@@ -86,17 +86,18 @@ function MouseAimInstructor.compute(
     state: Types.FlightState,
     aimDirectionWorld: Vec3.Vec3,
     throttle: number,
-    limiterOverride: boolean,
+    airbrake: boolean,
     config: Types.AircraftConfig
 ): Types.StickInputs
+    local limits = FlyByWire.activeLimits(config, airbrake)
     local aimBody = aimInBodyFrame(state.orientation, aimDirectionWorld)
     local rollError = rollErrorRad(state.orientation, aimBody)
     return {
-        pitch = pitchStick(state, aimBody, rollError, config.fbw),
-        roll = rollStick(state, rollError, config.fbw),
+        pitch = pitchStick(state, aimBody, rollError, limits),
+        roll = rollStick(state, rollError, limits),
         yaw = yawStick(aimBody),
         throttle = throttle,
-        limiterOverride = limiterOverride,
+        airbrake = airbrake,
     }
 end
 

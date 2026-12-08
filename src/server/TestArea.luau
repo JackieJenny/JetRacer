@@ -1,4 +1,9 @@
 --!strict
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local MapContract = require(Shared.MapContract)
+
 local GROUND_SIZE_STUDS = 16000
 local GROUND_TILE_SIZE_STUDS = 2000
 local GROUND_THICKNESS_STUDS = 16
@@ -20,6 +25,9 @@ local CANYON_WALL_THICKNESS_STUDS = 50
 local CANYON_WALL_SEGMENTS = 2
 local CANYON_ENTRANCE_DISTANCE_AFTER_LAST_PILLAR_STUDS = 900
 local CANYON_WALL_COLOR = Color3.fromRGB(150, 100, 70)
+
+local AIR_START_POSITION_STUDS = Vector3.new(0, 400, 6000)
+local AIR_START_LOOK_VECTOR = Vector3.new(0, 0, -1)
 
 local TestArea = {}
 
@@ -109,7 +117,9 @@ end
 function TestArea.build()
     buildGround()
     local folder = Instance.new("Folder")
-    folder.Name = "TestArea"
+    folder.Name = MapContract.FOLDER_NAME
+    folder:SetAttribute(MapContract.AIR_START_POSITION_ATTRIBUTE, AIR_START_POSITION_STUDS)
+    folder:SetAttribute(MapContract.AIR_START_LOOK_ATTRIBUTE, AIR_START_LOOK_VECTOR)
     buildPillars(folder)
     buildCanyon(folder)
     folder.Parent = workspace

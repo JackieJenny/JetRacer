@@ -82,3 +82,14 @@ TestKit.test("density ratio clamps to the range the atmosphere can produce", fun
     TestKit.expectEqual(Engine.thrust(1, STATIC_MACH, 50, F16), densestThrustN)
     TestKit.expectEqual(Engine.thrust(1, STATIC_MACH, -1, F16), 0)
 end)
+
+TestKit.test("boost adds the afterburner thrust times one less than the multiplier", function()
+    local expectedN = 129000 * (F16.boostThrustMultiplier - 1)
+    TestKit.expectNear(Engine.boostThrust(STATIC_MACH, SEA_LEVEL_DENSITY_RATIO, F16), expectedN, 1e-6)
+end)
+
+TestKit.test("boost thrust falls with air density", function()
+    local seaLevelN = Engine.boostThrust(STATIC_MACH, SEA_LEVEL_DENSITY_RATIO, F16)
+    local thinAirN = Engine.boostThrust(STATIC_MACH, THIN_AIR_DENSITY_RATIO, F16)
+    TestKit.expectNear(thinAirN, seaLevelN * THIN_AIR_DENSITY_RATIO, 1e-6)
+end)

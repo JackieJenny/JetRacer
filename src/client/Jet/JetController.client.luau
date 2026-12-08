@@ -12,6 +12,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local CollisionGroups = require(Shared.CollisionGroups)
 local F16 = require(Shared.Aircraft.F16)
 local KeyboardStick = require(Shared.Control.KeyboardStick)
+local MapContract = require(Shared.MapContract)
 local MouseAimInstructor = require(Shared.Control.MouseAimInstructor)
 local Quat = require(Shared.Math.Quat)
 local Simulator = require(Shared.FlightModel.Simulator)
@@ -28,8 +29,6 @@ local JetModel = require(script.Parent.JetModel)
 local ProximitySensor = require(script.Parent.ProximitySensor)
 local WorldSpace = require(script.Parent.WorldSpace)
 
-local AIR_START_POSITION_METERS = Vec3.new(0, 400, 6000)
-local AIR_START_HEADING = Quat.identity
 local AIR_START_AIRSPEED_METERS_PER_SECOND = 250
 local CRASH_DISPLAY_SECONDS = 2
 local EXPLOSION_BLAST_RADIUS_STUDS = 20
@@ -37,7 +36,7 @@ local MARKER_PROJECTION_DISTANCE_STUDS = Units.metersToStuds(2000)
 local PROXIMITY_SAMPLES_PER_SECOND = 30
 local PROXIMITY_SAMPLE_INTERVAL_SECONDS = 1 / PROXIMITY_SAMPLES_PER_SECOND
 
-local TEST_AREA_NAME = "TestArea"
+local WORLD_UP = Vec3.new(0, 1, 0)
 local WORLD_WAIT_WARNING_SECONDS = 10
 
 local INPUT_RENDER_STEP = "JetInput"
@@ -67,22 +66,39 @@ local function waitForCollisionGroup()
     end
 end
 
-local function waitForTestArea()
+local function waitForMap(): Instance
     local waitedSeconds = 0
-    while workspace:WaitForChild(TEST_AREA_NAME, WORLD_WAIT_WARNING_SECONDS) == nil do
+    local map = workspace:WaitForChild(MapContract.FOLDER_NAME, WORLD_WAIT_WARNING_SECONDS)
+    while map == nil do
         waitedSeconds += WORLD_WAIT_WARNING_SECONDS
         warn(
             string.format(
                 "JetController still waiting for workspace.%s after %d s",
-                TEST_AREA_NAME,
+                MapContract.FOLDER_NAME,
                 waitedSeconds
             )
         )
+        map = workspace:WaitForChild(MapContract.FOLDER_NAME, WORLD_WAIT_WARNING_SECONDS)
     end
+    return map
+end
+
+local function readAirStart(map: Instance): (Vec3.Vec3, Quat.Quat)
+    local positionStuds = map:GetAttribute(MapContract.AIR_START_POSITION_ATTRIBUTE)
+    local lookVector = map:GetAttribute(MapContract.AIR_START_LOOK_ATTRIBUTE)
+    assert(typeof(positionStuds) == "Vector3", "map is missing its air start position")
+    assert(typeof(lookVector) == "Vector3", "map is missing its air start look vector")
+    local positionMeters = Vec3.new(
+        Units.studsToMeters(positionStuds.X),
+        Units.studsToMeters(positionStuds.Y),
+        Units.studsToMeters(positionStuds.Z)
+    )
+    local yawRadians = math.atan2(-lookVector.X, -lookVector.Z)
+    return positionMeters, Quat.fromAxisAngle(WORLD_UP, yawRadians)
 end
 
 waitForCollisionGroup()
-waitForTestArea()
+local AIR_START_POSITION_METERS, AIR_START_HEADING = readAirStart(waitForMap())
 
 local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui") :: PlayerGui
 local jet = JetModel.new()
@@ -100,8 +116,12 @@ local crashSecondsRemaining: number? = nil
 local latestTelemetry: Types.Telemetry? = nil
 local latestProximity: ProximitySensor.ProximityReading
 local secondsSinceProximitySample = 0
-local keyboardAxes = KeyboardStick.initial()
-local manualFlight = false
+local function noManualAxes(): KeyboardStick.HeldAxes
+    return { pitch = false, roll = false, yaw = false }
+end
+
+local keyboardMix = KeyboardStick.initial()
+local manualAxes = noManualAxes()
 
 local function sampleProximity()
     latestProximity = proximitySensor:sample(currentState.position, currentState.orientation)
@@ -131,8 +151,8 @@ local function respawn()
     jet:setCrashed(false)
     jet:setPose(currentState)
     secondsSinceProximitySample = 0
-    keyboardAxes = KeyboardStick.initial()
-    manualFlight = false
+    keyboardMix = KeyboardStick.initial()
+    manualAxes = noManualAxes()
     sampleProximity()
 end
 
@@ -157,7 +177,8 @@ local function crash(stateBeforeHit: Types.FlightState, contactPositionMeters: V
     previousState = frozenState
     currentState = frozenState
     crashSecondsRemaining = CRASH_DISPLAY_SECONDS
-    manualFlight = false
+    keyboardMix = KeyboardStick.initial()
+    manualAxes = noManualAxes()
     jet:setCrashed(true)
     jet:setPose(frozenState)
     spawnExplosion(contactPositionMeters)
@@ -184,24 +205,24 @@ end
 
 local function stickInputs(frameSeconds: number): Types.StickInputs
     local keys = input:keyStates()
-    keyboardAxes = KeyboardStick.advance(keyboardAxes, keys, frameSeconds)
-    manualFlight = KeyboardStick.isManual(keys)
-    if manualFlight then
-        return {
-            pitch = keyboardAxes.pitch,
-            roll = keyboardAxes.roll,
-            yaw = keyboardAxes.yaw,
-            throttle = input:throttle(),
-            limiterOverride = input:overrideHeld(),
-        }
-    end
-    return MouseAimInstructor.compute(
+    local instructorInputs = MouseAimInstructor.compute(
         currentState,
         input:aimDirection(),
         input:throttle(),
-        input:overrideHeld(),
+        input:airbrakeHeld(),
         F16
     )
+    local blended
+    keyboardMix, blended = KeyboardStick.mix(keyboardMix, keys, instructorInputs, frameSeconds)
+    manualAxes = KeyboardStick.heldAxes(keys)
+    return {
+        pitch = blended.pitch,
+        roll = blended.roll,
+        yaw = blended.yaw,
+        throttle = instructorInputs.throttle,
+        airbrake = instructorInputs.airbrake,
+        boost = input:boosting(),
+    }
 end
 
 local function simulateFrame(frameSeconds: number)
@@ -259,7 +280,12 @@ local function onHudStep(frameSeconds: number)
         local nosePointStuds = jetPivot.Position + jetPivot.LookVector * MARKER_PROJECTION_DISTANCE_STUDS
         hud:update(
             telemetry,
-            { throttle = input:throttle(), limiterOverride = input:overrideHeld(), manual = manualFlight },
+            {
+                throttle = input:throttle(),
+                airbrake = input:airbrakeHeld(),
+                manualAxes = manualAxes,
+                boost = input:boosting(),
+            },
             currentState.engineSpool,
             currentState.airframe,
             latestProximity,

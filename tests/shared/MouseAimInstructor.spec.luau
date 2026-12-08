@@ -76,6 +76,10 @@ local function computeWith(aim: Vec3.Vec3, config: Types.AircraftConfig): Types.
     return MouseAimInstructor.compute(cruiseState(), aim, CRUISE_THROTTLE, false, config)
 end
 
+local function computeBraking(aim: Vec3.Vec3): Types.StickInputs
+    return MouseAimInstructor.compute(cruiseState(), aim, CRUISE_THROTTLE, true, F16)
+end
+
 local function angleBetween(a: Vec3.Vec3, b: Vec3.Vec3): number
     return math.atan2(Vec3.length(Vec3.cross(a, b)), Vec3.dot(a, b))
 end
@@ -229,14 +233,14 @@ TestKit.test("closed loop rolls an inverted jet upright onto an aim ahead", func
     )
 end)
 
-TestKit.test("throttle and limiter override pass through unchanged", function()
+TestKit.test("throttle and airbrake pass through unchanged", function()
     local aim = aimRightOfNose(math.rad(45))
-    local withOverride = MouseAimInstructor.compute(cruiseState(), aim, 0.37, true, F16)
-    TestKit.expectEqual(withOverride.throttle, 0.37)
-    TestKit.expectEqual(withOverride.limiterOverride, true)
-    local withoutOverride = MouseAimInstructor.compute(cruiseState(), aim, 1, false, F16)
-    TestKit.expectEqual(withoutOverride.throttle, 1)
-    TestKit.expectEqual(withoutOverride.limiterOverride, false)
+    local braking = MouseAimInstructor.compute(cruiseState(), aim, 0.37, true, F16)
+    TestKit.expectEqual(braking.throttle, 0.37)
+    TestKit.expectEqual(braking.airbrake, true)
+    local notBraking = MouseAimInstructor.compute(cruiseState(), aim, 1, false, F16)
+    TestKit.expectEqual(notBraking.throttle, 1)
+    TestKit.expectEqual(notBraking.airbrake, false)
 end)
 
 TestKit.test("altered FBW limits rescale the instructor's pull and push", function()
@@ -257,6 +261,13 @@ TestKit.test("altered FBW limits rescale the instructor's pull and push", functi
     local pushScale = (1 - F16.fbw.maxNegativeG) / (1 - ALTERED_MAX_NEGATIVE_G)
     TestKit.expectNear(computeWith(pullAim, altered).pitch, basePull * pullScale, MAPPING_TOLERANCE)
     TestKit.expectNear(computeWith(pushAim, altered).pitch, basePush * pushScale, MAPPING_TOLERANCE)
+end)
+
+TestKit.test("airbrake rescales the instructor's pull to the airbrake cap", function()
+    local pullAim = aimAboveNose(MAPPING_AIM_OFFSET_RAD)
+    local basePull = computeWith(pullAim, F16).pitch
+    local pullScale = (F16.fbw.maxPositiveG - 1) / (F16.airbrakeFbw.maxPositiveG - 1)
+    TestKit.expectNear(computeBraking(pullAim).pitch, basePull * pullScale, MAPPING_TOLERANCE)
 end)
 
 TestKit.test("altered roll-rate limit rescales the instructor's roll stick", function()

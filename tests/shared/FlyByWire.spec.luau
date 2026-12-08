@@ -31,8 +31,8 @@ local function stateWith(surfaces: Types.ControlAxes, bodyRate: Vec3.Vec3): Type
     }
 end
 
-local function stick(pitch: number, roll: number, yaw: number, limiterOverride: boolean): Types.StickInputs
-    return { pitch = pitch, roll = roll, yaw = yaw, throttle = 0.9, limiterOverride = limiterOverride }
+local function stick(pitch: number, roll: number, yaw: number, airbrake: boolean): Types.StickInputs
+    return { pitch = pitch, roll = roll, yaw = yaw, throttle = 0.9, airbrake = airbrake }
 end
 
 local function aoaState(
@@ -90,19 +90,13 @@ end
 local function pitchCommand(
     state: Types.FlightState,
     pitchStick: number,
-    limiterOverride: boolean,
+    airbrake: boolean,
     aoaRad: number,
     loadFactorG: number,
     airspeed: number
 ): number
     local flight = { aoaRad = aoaRad, betaRad = 0, loadFactorG = loadFactorG, airspeed = airspeed }
-    return FlyByWire.commandSurfaces(
-        state,
-        stick(pitchStick, 0, 0, limiterOverride),
-        flight,
-        F16,
-        STEP_SECONDS
-    ).pitch
+    return FlyByWire.commandSurfaces(state, stick(pitchStick, 0, 0, airbrake), flight, F16, STEP_SECONDS).pitch
 end
 
 local function telemetry(aoaRad: number, loadFactorG: number): FlyByWire.Telemetry
@@ -141,40 +135,53 @@ TestKit.test("trimmed pitch states have no pitch acceleration and no AoA rate", 
     end
 end)
 
-TestKit.test("G limiter backs off a full pull at 9.5 g", function()
+TestKit.test("G limiter backs off a full pull at 12.5 g", function()
     local state = trimmedPitchState(math.rad(10), CRUISE_AIRSPEED_METERS_PER_SECOND)
-    local atLimit = pitchCommand(state, 1, false, math.rad(10), 9.5, CRUISE_AIRSPEED_METERS_PER_SECOND)
-    local belowLimit = pitchCommand(state, 1, false, math.rad(10), 8, CRUISE_AIRSPEED_METERS_PER_SECOND)
-    TestKit.expectTrue(atLimit < state.surfaces.pitch, "pitch command decreases at 9.5 g")
-    TestKit.expectTrue(belowLimit > state.surfaces.pitch, "pitch command increases at 8 g")
+    local atLimit = pitchCommand(state, 1, false, math.rad(10), 12.5, CRUISE_AIRSPEED_METERS_PER_SECOND)
+    local belowLimit = pitchCommand(state, 1, false, math.rad(10), 11, CRUISE_AIRSPEED_METERS_PER_SECOND)
+    TestKit.expectTrue(atLimit < state.surfaces.pitch, "pitch command decreases at 12.5 g")
+    TestKit.expectTrue(belowLimit > state.surfaces.pitch, "pitch command increases at 11 g")
 end)
 
-TestKit.test("override keeps pulling a full pull at 9.5 g", function()
+TestKit.test("AoA limiter reduces a full pull at 32 deg", function()
+    local state = trimmedPitchState(math.rad(32), SLOW_AIRSPEED_METERS_PER_SECOND)
+    local pastLimit = pitchCommand(state, 1, false, math.rad(32), 4, SLOW_AIRSPEED_METERS_PER_SECOND)
+    local withinLimit = pitchCommand(state, 1, false, math.rad(25), 4, SLOW_AIRSPEED_METERS_PER_SECOND)
+    TestKit.expectTrue(pastLimit < state.surfaces.pitch, "pitch command decreases at 32 deg")
+    TestKit.expectTrue(withinLimit > state.surfaces.pitch, "pitch command increases at 25 deg")
+end)
+
+TestKit.test("activeLimits picks the airbrake set only while braking", function()
+    TestKit.expectEqual(FlyByWire.activeLimits(F16, true), F16.airbrakeFbw)
+    TestKit.expectEqual(FlyByWire.activeLimits(F16, false), F16.fbw)
+end)
+
+TestKit.test("airbrake keeps pulling a full pull at 14 g", function()
     local state = trimmedPitchState(math.rad(10), CRUISE_AIRSPEED_METERS_PER_SECOND)
-    local command = pitchCommand(state, 1, true, math.rad(10), 9.5, CRUISE_AIRSPEED_METERS_PER_SECOND)
-    TestKit.expectTrue(command > state.surfaces.pitch, "pitch command increases")
+    local braking = pitchCommand(state, 1, true, math.rad(10), 14, CRUISE_AIRSPEED_METERS_PER_SECOND)
+    local normal = pitchCommand(state, 1, false, math.rad(10), 14, CRUISE_AIRSPEED_METERS_PER_SECOND)
+    TestKit.expectTrue(braking > state.surfaces.pitch, "pitch command increases with the airbrake")
+    TestKit.expectTrue(normal < state.surfaces.pitch, "pitch command decreases without the airbrake")
 end)
 
-TestKit.test("AoA limiter reduces a full pull at 27 deg", function()
-    local state = trimmedPitchState(math.rad(27), SLOW_AIRSPEED_METERS_PER_SECOND)
-    local pastLimit = pitchCommand(state, 1, false, math.rad(27), 4, SLOW_AIRSPEED_METERS_PER_SECOND)
-    local withinLimit = pitchCommand(state, 1, false, math.rad(20), 4, SLOW_AIRSPEED_METERS_PER_SECOND)
-    TestKit.expectTrue(pastLimit < state.surfaces.pitch, "pitch command decreases at 27 deg")
-    TestKit.expectTrue(withinLimit > state.surfaces.pitch, "pitch command increases at 20 deg")
+TestKit.test("airbrake AoA limiter reduces a full pull at 37 deg", function()
+    local state = trimmedPitchState(math.rad(37), SLOW_AIRSPEED_METERS_PER_SECOND)
+    local command = pitchCommand(state, 1, true, math.rad(37), 4, SLOW_AIRSPEED_METERS_PER_SECOND)
+    TestKit.expectTrue(command < state.surfaces.pitch, "pitch command decreases at 37 deg")
 end)
 
-TestKit.test("override ignores the AoA limit at 27 deg", function()
-    local state = trimmedPitchState(math.rad(27), SLOW_AIRSPEED_METERS_PER_SECOND)
-    local command = pitchCommand(state, 1, true, math.rad(27), 4, SLOW_AIRSPEED_METERS_PER_SECOND)
-    TestKit.expectTrue(command > state.surfaces.pitch, "pitch command increases")
+TestKit.test("airbrake keeps pulling a full pull at 32 deg", function()
+    local state = trimmedPitchState(math.rad(32), SLOW_AIRSPEED_METERS_PER_SECOND)
+    local command = pitchCommand(state, 1, true, math.rad(32), 4, SLOW_AIRSPEED_METERS_PER_SECOND)
+    TestKit.expectTrue(command > state.surfaces.pitch, "pitch command increases at 32 deg")
 end)
 
-TestKit.test("negative G limiter backs off a full push at -3.5 g", function()
+TestKit.test("negative G limiter backs off a full push at -4.5 g", function()
     local state = trimmedPitchState(math.rad(-6), CRUISE_AIRSPEED_METERS_PER_SECOND)
-    local pastLimit = pitchCommand(state, -1, false, math.rad(-6), -3.5, CRUISE_AIRSPEED_METERS_PER_SECOND)
-    local withinLimit = pitchCommand(state, -1, false, math.rad(-6), -2.5, CRUISE_AIRSPEED_METERS_PER_SECOND)
-    TestKit.expectTrue(pastLimit > state.surfaces.pitch, "pitch command increases at -3.5 g")
-    TestKit.expectTrue(withinLimit < state.surfaces.pitch, "pitch command decreases at -2.5 g")
+    local pastLimit = pitchCommand(state, -1, false, math.rad(-6), -4.5, CRUISE_AIRSPEED_METERS_PER_SECOND)
+    local withinLimit = pitchCommand(state, -1, false, math.rad(-6), -3.5, CRUISE_AIRSPEED_METERS_PER_SECOND)
+    TestKit.expectTrue(pastLimit > state.surfaces.pitch, "pitch command increases at -4.5 g")
+    TestKit.expectTrue(withinLimit < state.surfaces.pitch, "pitch command decreases at -3.5 g")
 end)
 
 TestKit.test("pull below the G target raises the pitch command", function()
@@ -221,21 +228,6 @@ TestKit.test("surface commands stay within maximum deflection", function()
     TestKit.expectTrue(command.yaw <= F16.maxDeflectionRad.yaw, "yaw within max deflection")
 end)
 
-TestKit.test("override maps pitch stick directly to deflection", function()
-    local halfPull = 0.5
-    local target = halfPull * F16.maxDeflectionRad.pitch
-    local state =
-        stateWith({ pitch = target - 0.5 * MAX_DEFLECTION_CHANGE_RAD, roll = 0, yaw = 0 }, Vec3.zero)
-    local command = FlyByWire.commandSurfaces(
-        state,
-        stick(halfPull, 0, 0, true),
-        telemetry(LEVEL_FLIGHT_AOA_RAD, 1),
-        F16,
-        STEP_SECONDS
-    )
-    TestKit.expectNear(command.pitch, target, 1e-12)
-end)
-
 TestKit.test("neutral stick in level 1 g flight leaves roll and yaw centered", function()
     local command = FlyByWire.commandSurfaces(
         stateWith({ pitch = 0, roll = 0, yaw = 0 }, Vec3.zero),
@@ -262,7 +254,7 @@ end)
 TestKit.test("roll channel backs off aileron when roll rate exceeds the command", function()
     local currentRollDeflectionRad = math.rad(17)
     local surfaces = { pitch = 0, roll = currentRollDeflectionRad, yaw = 0 }
-    local rightRollAboveMaxRate = Vec3.new(0, 0, -6)
+    local rightRollAboveMaxRate = Vec3.new(0, 0, -(F16.fbw.maxRollRateRadPerSec + 2))
     local overspeed = FlyByWire.commandSurfaces(
         stateWith(surfaces, rightRollAboveMaxRate),
         stick(0, 1, 0, false),
@@ -304,7 +296,7 @@ TestKit.test("yaw damper opposes a nose-right yaw rate with neutral stick", func
     TestKit.expectTrue(command.yaw < 0, "yaw command negative")
 end)
 
-TestKit.test("roll and yaw commands are the same with or without override", function()
+TestKit.test("roll and yaw commands are the same with or without airbrake", function()
     local state = stateWith({ pitch = 0.05, roll = 0.02, yaw = -0.01 }, Vec3.new(0.1, 0.2, -0.3))
     local flight = { aoaRad = math.rad(5), betaRad = math.rad(2), loadFactorG = 3, airspeed = 200 }
     local limited = FlyByWire.commandSurfaces(state, stick(0.4, 0.6, -0.3, false), flight, F16, STEP_SECONDS)
@@ -331,8 +323,8 @@ TestKit.test("stick for load factor maps the configured G limits to full stick",
     TestKit.expectEqual(FlyByWire.stickForLoadFactorG(F16.fbw.maxPositiveG, F16.fbw), 1)
     TestKit.expectEqual(FlyByWire.stickForLoadFactorG(F16.fbw.maxNegativeG, F16.fbw), -1)
     TestKit.expectEqual(FlyByWire.stickForLoadFactorG(1, F16.fbw), 0)
-    TestKit.expectNear(FlyByWire.stickForLoadFactorG(5, F16.fbw), 0.5, 1e-12)
-    TestKit.expectNear(FlyByWire.stickForLoadFactorG(-1, F16.fbw), -0.5, 1e-12)
-    TestKit.expectEqual(FlyByWire.stickForLoadFactorG(12, F16.fbw), 1)
+    TestKit.expectNear(FlyByWire.stickForLoadFactorG(6.5, F16.fbw), 0.5, 1e-12)
+    TestKit.expectNear(FlyByWire.stickForLoadFactorG(-1.5, F16.fbw), -0.5, 1e-12)
+    TestKit.expectEqual(FlyByWire.stickForLoadFactorG(13, F16.fbw), 1)
     TestKit.expectEqual(FlyByWire.stickForLoadFactorG(-6, F16.fbw), -1)
 end)

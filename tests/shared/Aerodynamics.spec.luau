@@ -118,6 +118,7 @@ TestKit.test("lift is perpendicular to the velocity and points toward body up", 
     local result = Aerodynamics.compute(state, F16)
     local dynamicPressureTimesArea = result.dynamicPressure * F16.wingAreaM2
     local expectedLiftCoefficient = Lookup.sample2D(F16.liftCoefficient, math.rad(5), result.mach)
+        * F16.liftScale
     TestKit.expectNear(liftOf(state), dynamicPressureTimesArea * expectedLiftCoefficient, 1e-6)
     TestKit.expectNear(result.forceBody.x, 0, 1e-9)
 end)
@@ -306,4 +307,33 @@ TestKit.test("out_of_range_alpha_is_finite", function()
     expectResultFinite(supersonic, "Mach 2.5")
     TestKit.expectNear(supersonic.mach, 2.5, 1e-12)
     expectResultFinite(Aerodynamics.compute(bodyVelocityState(Vec3.new(0, 0, 300)), F16), "flying backwards")
+end)
+
+local AIRBRAKE_CHECK_AOA_RAD = math.rad(10)
+local AIRBRAKE_CHECK_BETA_RAD = math.rad(5)
+local AIRBRAKE_CHECK_SPEED = 200
+local AIRBRAKE_FORCE_TOLERANCE_NEWTONS = 1e-6
+
+local function airflowDirectionBody(aoaRad: number, betaRad: number): Vec3.Vec3
+    return Vec3.new(
+        math.sin(betaRad),
+        -math.sin(aoaRad) * math.cos(betaRad),
+        -math.cos(aoaRad) * math.cos(betaRad)
+    )
+end
+
+TestKit.test("airbrake force opposes the airflow with magnitude Cd q S", function()
+    local airflow = airflowDirectionBody(AIRBRAKE_CHECK_AOA_RAD, AIRBRAKE_CHECK_BETA_RAD)
+    local aero = Aerodynamics.compute(bodyVelocityState(Vec3.scale(airflow, AIRBRAKE_CHECK_SPEED)), F16)
+    local force = Aerodynamics.airbrakeForceBody(aero, F16)
+    local expectedMagnitude = F16.airbrakeDragCoefficient * aero.dynamicPressure * F16.wingAreaM2
+    TestKit.expectTrue(expectedMagnitude > 0, "airbrake drag is positive")
+    TestKit.expectNear(Vec3.dot(force, airflow), -expectedMagnitude, AIRBRAKE_FORCE_TOLERANCE_NEWTONS)
+    TestKit.expectNear(Vec3.length(Vec3.cross(force, airflow)), 0, AIRBRAKE_FORCE_TOLERANCE_NEWTONS)
+end)
+
+TestKit.test("airbrake force is zero at zero airspeed", function()
+    local aero = Aerodynamics.compute(bodyVelocityState(Vec3.zero), F16)
+    local force = Aerodynamics.airbrakeForceBody(aero, F16)
+    TestKit.expectEqual(Vec3.length(force), 0)
 end)

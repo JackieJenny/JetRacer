@@ -24,7 +24,7 @@ local MOMENT_TEST_SECONDS = 1
 local ANALYTIC_TOLERANCE = 1e-12
 local PITCH_ANGLE_TOLERANCE_RAD = 0.01
 local SANITIZE_SECONDS = 2
-local OVERRIDE_PULL_SECONDS = 3
+local AIRBRAKE_PULL_SECONDS = 3
 local PULL_AIRSPEED_METERS_PER_SECOND = 300
 local NEAR_TERRAIN_METERS = 5
 
@@ -43,7 +43,7 @@ local function weaveInputs(stepIndex: number): Types.StickInputs
         roll = WEAVE_ROLL_STICK * math.sin(phase),
         yaw = 0,
         throttle = CRUISE_THROTTLE,
-        limiterOverride = false,
+        airbrake = false,
     }
 end
 
@@ -60,7 +60,7 @@ local function quatNorm(q: Quat.Quat): number
 end
 
 local function stick(pitch: number, throttle: number): Types.StickInputs
-    return { pitch = pitch, roll = 0, yaw = 0, throttle = throttle, limiterOverride = false }
+    return { pitch = pitch, roll = 0, yaw = 0, throttle = throttle, airbrake = false }
 end
 
 local function flyFor(
@@ -284,17 +284,14 @@ TestKit.test("load factor reads 1 g in steady level flight", function()
 end)
 
 TestKit.test("out-of-range stick and throttle fly exactly like the range limits", function()
-    local overdriven: Types.StickInputs =
-        { pitch = 5, roll = -7, yaw = 2, throttle = 3, limiterOverride = true }
-    local limits: Types.StickInputs = { pitch = 1, roll = -1, yaw = 1, throttle = 1, limiterOverride = true }
+    local overdriven: Types.StickInputs = { pitch = 5, roll = -7, yaw = 2, throttle = 3, airbrake = true }
+    local limits: Types.StickInputs = { pitch = 1, roll = -1, yaw = 1, throttle = 1, airbrake = true }
     expectSameState(
         flyFor(cruiseState(), overdriven, SANITIZE_SECONDS),
         flyFor(cruiseState(), limits, SANITIZE_SECONDS)
     )
-    local underdriven: Types.StickInputs =
-        { pitch = -4, roll = 9, yaw = -3, throttle = -2, limiterOverride = false }
-    local lowerLimits: Types.StickInputs =
-        { pitch = -1, roll = 1, yaw = -1, throttle = 0, limiterOverride = false }
+    local underdriven: Types.StickInputs = { pitch = -4, roll = 9, yaw = -3, throttle = -2, airbrake = false }
+    local lowerLimits: Types.StickInputs = { pitch = -1, roll = 1, yaw = -1, throttle = 0, airbrake = false }
     expectSameState(
         flyFor(cruiseState(), underdriven, SANITIZE_SECONDS),
         flyFor(cruiseState(), lowerLimits, SANITIZE_SECONDS)
@@ -304,24 +301,24 @@ end)
 TestKit.test("non-finite inputs fly exactly like neutral stick holding the current spool", function()
     local start = cruiseState()
     local neutral: Types.StickInputs =
-        { pitch = 0, roll = 0, yaw = 0, throttle = start.engineSpool, limiterOverride = false }
+        { pitch = 0, roll = 0, yaw = 0, throttle = start.engineSpool, airbrake = false }
     local expected = flyFor(start, neutral, SANITIZE_SECONDS)
     local nan = 0 / 0
     local nonFiniteInputs: { Types.StickInputs } = {
-        { pitch = nan, roll = nan, yaw = nan, throttle = nan, limiterOverride = false },
+        { pitch = nan, roll = nan, yaw = nan, throttle = nan, airbrake = false },
         {
             pitch = math.huge,
             roll = -math.huge,
             yaw = math.huge,
             throttle = math.huge,
-            limiterOverride = false,
+            airbrake = false,
         },
         {
             pitch = -math.huge,
             roll = math.huge,
             yaw = -math.huge,
             throttle = -math.huge,
-            limiterOverride = false,
+            airbrake = false,
         },
     }
     for _, inputs in nonFiniteInputs do
@@ -331,33 +328,37 @@ TestKit.test("non-finite inputs fly exactly like neutral stick holding the curre
     end
 end)
 
-TestKit.test("a non-boolean limiter override counts as off", function()
-    local base: Types.StickInputs = { pitch = 1, roll = 0, yaw = 0, throttle = 0.9, limiterOverride = false }
+TestKit.test("a non-boolean airbrake counts as off", function()
+    local base: Types.StickInputs = { pitch = 1, roll = 0, yaw = 0, throttle = 0.9, airbrake = false }
     local expected = flyFor(cruiseState(), base, SANITIZE_SECONDS)
     for _, notABoolean in { 1, "true", {} } do
         local inputs = table.clone(base)
-        inputs.limiterOverride = notABoolean :: any
+        inputs.airbrake = notABoolean :: any
         expectSameState(flyFor(cruiseState(), inputs, SANITIZE_SECONDS), expected)
     end
 end)
 
-local function overridePull(): Types.StickInputs
-    return { pitch = 1, roll = 0, yaw = 0, throttle = CRUISE_THROTTLE, limiterOverride = true }
+local function boostStick(): Types.StickInputs
+    return { pitch = 0, roll = 0, yaw = 0, throttle = CRUISE_THROTTLE, airbrake = false, boost = true }
+end
+
+local function airbrakePull(): Types.StickInputs
+    return { pitch = 1, roll = 0, yaw = 0, throttle = CRUISE_THROTTLE, airbrake = true }
 end
 
 local function pullState(): Types.FlightState
     return Simulator.initialState(START_POSITION, Quat.identity, PULL_AIRSPEED_METERS_PER_SECOND)
 end
 
-TestKit.test("an override full pull with nothing nearby accumulates airframe damage", function()
-    local pulled = flyFor(pullState(), overridePull(), OVERRIDE_PULL_SECONDS, math.huge)
-    TestKit.expectTrue(pulled.airframe.damage > 0, "damage after a sustained override pull")
+TestKit.test("an airbrake full pull with nothing nearby accumulates airframe damage", function()
+    local pulled = flyFor(pullState(), airbrakePull(), AIRBRAKE_PULL_SECONDS, math.huge)
+    TestKit.expectTrue(pulled.airframe.damage > 0, "damage after a sustained airbrake pull")
     TestKit.expectFinite(pulled.airframe.damage, "damage")
 end)
 
 TestKit.test("the same pull near terrain takes no damage and flies identically", function()
-    local exposed = flyFor(pullState(), overridePull(), OVERRIDE_PULL_SECONDS, math.huge)
-    local protected = flyFor(pullState(), overridePull(), OVERRIDE_PULL_SECONDS, NEAR_TERRAIN_METERS)
+    local exposed = flyFor(pullState(), airbrakePull(), AIRBRAKE_PULL_SECONDS, math.huge)
+    local protected = flyFor(pullState(), airbrakePull(), AIRBRAKE_PULL_SECONDS, NEAR_TERRAIN_METERS)
     TestKit.expectEqual(protected.airframe.damage, 0)
     expectSameState(protected, exposed)
 end)
@@ -370,8 +371,8 @@ TestKit.test("invalid proximity is sanitised before it reaches the airframe", fu
         { invalid = -math.huge, sanitised = math.huge },
     }
     for _, case in cases do
-        local invalidResult = Simulator.step(start, overridePull(), F16, case.invalid)
-        local sanitisedResult = Simulator.step(start, overridePull(), F16, case.sanitised)
+        local invalidResult = Simulator.step(start, airbrakePull(), F16, case.invalid)
+        local sanitisedResult = Simulator.step(start, airbrakePull(), F16, case.sanitised)
         TestKit.expectEqual(
             invalidResult.telemetry.proximityFactor,
             sanitisedResult.telemetry.proximityFactor
@@ -380,7 +381,7 @@ TestKit.test("invalid proximity is sanitised before it reaches the airframe", fu
         TestKit.expectEqual(invalidResult.state.airframe.destroyed, sanitisedResult.state.airframe.destroyed)
         expectSameState(invalidResult.state, sanitisedResult.state)
     end
-    local invalidFlown = flyFor(start, overridePull(), OVERRIDE_PULL_SECONDS, 0 / 0)
+    local invalidFlown = flyFor(start, airbrakePull(), AIRBRAKE_PULL_SECONDS, 0 / 0)
     TestKit.expectFinite(invalidFlown.airframe.damage, "damage after NaN proximity")
     TestKit.expectTrue(invalidFlown.airframe.damage >= 0, "damage is never negative")
 end)
@@ -390,4 +391,75 @@ TestKit.test("telemetry proximityFactor is 1 at 5 m and 0 with nothing nearby", 
     local clear = Simulator.step(cruiseState(), stick(0, CRUISE_THROTTLE), F16, math.huge)
     TestKit.expectEqual(near.telemetry.proximityFactor, 1)
     TestKit.expectEqual(clear.telemetry.proximityFactor, 0)
+end)
+
+local BOOST_SECONDS = 3
+
+TestKit.test("boost accelerates the jet harder than the same throttle without it", function()
+    local withoutBoost = flyFor(cruiseState(), stick(0, CRUISE_THROTTLE), BOOST_SECONDS)
+    local withBoost = flyFor(cruiseState(), boostStick(), BOOST_SECONDS)
+    TestKit.expectTrue(
+        Vec3.length(withBoost.velocity) > Vec3.length(withoutBoost.velocity) + 20,
+        "boost adds at least 20 m/s over 3 s"
+    )
+end)
+
+TestKit.test("boost with nothing nearby accumulates airframe damage at the boost rate", function()
+    local boosted = flyFor(cruiseState(), boostStick(), 1, math.huge)
+    TestKit.expectNear(boosted.airframe.damage, F16.airframe.boostDamagePerSecond, 1e-6)
+end)
+
+TestKit.test("the same boost near terrain takes no damage and flies identically", function()
+    local exposed = flyFor(cruiseState(), boostStick(), BOOST_SECONDS, math.huge)
+    local protected = flyFor(cruiseState(), boostStick(), BOOST_SECONDS, NEAR_TERRAIN_METERS)
+    TestKit.expectEqual(protected.airframe.damage, 0)
+    expectSameState(protected, exposed)
+end)
+
+TestKit.test("a non-boolean boost counts as off", function()
+    local expected = flyFor(cruiseState(), stick(0, CRUISE_THROTTLE), SANITIZE_SECONDS)
+    for _, notABoolean in { 1, "true", {} } do
+        local inputs = stick(0, CRUISE_THROTTLE)
+        inputs.boost = notABoolean :: any
+        expectSameState(flyFor(cruiseState(), inputs, SANITIZE_SECONDS), expected)
+    end
+end)
+
+TestKit.test("boost is deterministic", function()
+    expectSameState(
+        flyFor(cruiseState(), boostStick(), BOOST_SECONDS),
+        flyFor(cruiseState(), boostStick(), BOOST_SECONDS)
+    )
+end)
+
+local AIRBRAKE_SECONDS = 3
+local AIRBRAKE_MIN_EXTRA_SLOWDOWN_METERS_PER_SECOND = 10
+
+local function airbrakeStick(boost: boolean): Types.StickInputs
+    return { pitch = 0, roll = 0, yaw = 0, throttle = CRUISE_THROTTLE, airbrake = true, boost = boost }
+end
+
+TestKit.test("airbrake slows the jet more than the same flight without it", function()
+    local unbraked = flyFor(cruiseState(), stick(0, CRUISE_THROTTLE), AIRBRAKE_SECONDS)
+    local braked = flyFor(cruiseState(), airbrakeStick(false), AIRBRAKE_SECONDS)
+    TestKit.expectTrue(
+        Vec3.length(braked.velocity)
+            < Vec3.length(unbraked.velocity) - AIRBRAKE_MIN_EXTRA_SLOWDOWN_METERS_PER_SECOND,
+        "airbrake removes at least 10 m/s more over 3 s"
+    )
+end)
+
+TestKit.test("airbrake with boost is deterministic and both apply", function()
+    local both = flyFor(cruiseState(), airbrakeStick(true), AIRBRAKE_SECONDS)
+    expectSameState(both, flyFor(cruiseState(), airbrakeStick(true), AIRBRAKE_SECONDS))
+    local brakeOnly = flyFor(cruiseState(), airbrakeStick(false), AIRBRAKE_SECONDS)
+    local boostOnly = flyFor(cruiseState(), boostStick(), AIRBRAKE_SECONDS)
+    TestKit.expectTrue(
+        Vec3.length(both.velocity) > Vec3.length(brakeOnly.velocity),
+        "boost still adds thrust"
+    )
+    TestKit.expectTrue(
+        Vec3.length(both.velocity) < Vec3.length(boostOnly.velocity),
+        "airbrake still adds drag"
+    )
 end)

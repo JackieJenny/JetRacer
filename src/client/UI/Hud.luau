@@ -54,12 +54,15 @@ local THROTTLE_BAR_POSITION = UDim2.new(1, -60, 0.5, -100)
 local THROTTLE_BAR_SIZE = UDim2.fromOffset(18, 200)
 local AFTERBURNER_LABEL_SIZE = UDim2.fromOffset(40, INDICATOR_TEXT_SIZE)
 local AFTERBURNER_LABEL_GAP_PX = 6
-local OVERRIDE_LABEL_TOP_PX = 60
-local OVERRIDE_LABEL_POSITION = UDim2.new(0.5, 0, 0, OVERRIDE_LABEL_TOP_PX)
+local AIRBRAKE_LABEL_TOP_PX = 60
+local AIRBRAKE_LABEL_POSITION = UDim2.new(0.5, 0, 0, AIRBRAKE_LABEL_TOP_PX)
 local INDICATOR_LABEL_SIZE = UDim2.fromOffset(120, INDICATOR_TEXT_SIZE)
+local MANUAL_LABEL_SIZE = UDim2.fromOffset(260, INDICATOR_TEXT_SIZE)
 local MANUAL_LABEL_GAP_PX = 6
 local MANUAL_LABEL_POSITION =
-    UDim2.new(0.5, 0, 0, OVERRIDE_LABEL_TOP_PX + INDICATOR_TEXT_SIZE + MANUAL_LABEL_GAP_PX)
+    UDim2.new(0.5, 0, 0, AIRBRAKE_LABEL_TOP_PX + INDICATOR_TEXT_SIZE + MANUAL_LABEL_GAP_PX)
+local BOOST_LABEL_POSITION =
+    UDim2.new(0.5, 0, 0, AIRBRAKE_LABEL_TOP_PX + 2 * (INDICATOR_TEXT_SIZE + MANUAL_LABEL_GAP_PX))
 
 local RETICLE_DIAMETER_PX = 30
 local NOSE_MARKER_SIZE_PX = 14
@@ -69,7 +72,9 @@ local MARKER_STROKE_PX = 2
 local Hud = {}
 Hud.__index = Hud
 
-export type HudControls = { throttle: number, limiterOverride: boolean, manual: boolean }
+export type ManualAxes = { pitch: boolean, roll: boolean, yaw: boolean }
+
+export type HudControls = { throttle: number, airbrake: boolean, manualAxes: ManualAxes, boost: boolean }
 
 type Readouts = {
     speed: TextLabel,
@@ -95,8 +100,9 @@ export type Hud = typeof(setmetatable(
         airframeLimits: Types.AirframeLimits,
         throttleFill: Frame,
         afterburnerLabel: TextLabel,
-        overrideLabel: TextLabel,
+        airbrakeLabel: TextLabel,
         manualLabel: TextLabel,
+        boostLabel: TextLabel,
         aimReticle: Frame,
         noseMarker: Frame,
         radarParams: RaycastParams,
@@ -221,11 +227,11 @@ local function newThrottleBar(parent: Instance): (Frame, TextLabel)
     return fill, afterburnerLabel
 end
 
-local function newOverrideLabel(parent: Instance): TextLabel
-    local label = newLabel("Override", INDICATOR_TEXT_SIZE, WARNING_COLOR, parent)
-    label.Text = "OVERRIDE"
+local function newAirbrakeLabel(parent: Instance): TextLabel
+    local label = newLabel("Airbrake", INDICATOR_TEXT_SIZE, WARNING_COLOR, parent)
+    label.Text = "AIRBRAKE"
     label.AnchorPoint = Vector2.new(0.5, 0)
-    label.Position = OVERRIDE_LABEL_POSITION
+    label.Position = AIRBRAKE_LABEL_POSITION
     label.Size = INDICATOR_LABEL_SIZE
     return label
 end
@@ -235,6 +241,41 @@ local function newManualLabel(parent: Instance): TextLabel
     label.Text = "MANUAL"
     label.AnchorPoint = Vector2.new(0.5, 0)
     label.Position = MANUAL_LABEL_POSITION
+    label.Size = MANUAL_LABEL_SIZE
+    label.Visible = false
+    return label
+end
+
+local function manualLabelText(manualAxes: ManualAxes): string?
+    local heldAxisNames = {}
+    if manualAxes.pitch then
+        table.insert(heldAxisNames, "PITCH")
+    end
+    if manualAxes.roll then
+        table.insert(heldAxisNames, "ROLL")
+    end
+    if manualAxes.yaw then
+        table.insert(heldAxisNames, "YAW")
+    end
+    if #heldAxisNames == 0 then
+        return nil
+    end
+    return "MANUAL " .. table.concat(heldAxisNames, " ")
+end
+
+local function showManualAxes(label: TextLabel, manualAxes: ManualAxes)
+    local text = manualLabelText(manualAxes)
+    label.Visible = text ~= nil
+    if text then
+        label.Text = text
+    end
+end
+
+local function newBoostLabel(parent: Instance): TextLabel
+    local label = newLabel("Boost", INDICATOR_TEXT_SIZE, AFTERBURNER_COLOR, parent)
+    label.Text = "BOOST"
+    label.AnchorPoint = Vector2.new(0.5, 0)
+    label.Position = BOOST_LABEL_POSITION
     label.Size = INDICATOR_LABEL_SIZE
     label.Visible = false
     return label
@@ -284,8 +325,9 @@ function Hud.new(playerGui: PlayerGui, radarIgnore: { Instance }, airframeLimits
         airframeLimits = airframeLimits,
         throttleFill = throttleFill,
         afterburnerLabel = afterburnerLabel,
-        overrideLabel = newOverrideLabel(screenGui),
+        airbrakeLabel = newAirbrakeLabel(screenGui),
         manualLabel = newManualLabel(screenGui),
+        boostLabel = newBoostLabel(screenGui),
         aimReticle = newAimReticle(screenGui),
         noseMarker = newMarker("NoseMarker", NOSE_MARKER_SIZE_PX, NOSE_MARKER_ROTATION_DEG, screenGui),
         radarParams = newRadarParams(radarIgnore),
@@ -379,7 +421,8 @@ function Hud.update(
             telemetry.loadFactorG,
             telemetry.proximityFactor,
             airframe.damage,
-            self.airframeLimits
+            self.airframeLimits,
+            controls.boost
         )
     )
     showProximityWarning(
@@ -389,8 +432,9 @@ function Hud.update(
     )
     self.throttleFill.Size = UDim2.fromScale(1, controls.throttle)
     self.afterburnerLabel.Visible = engineSpool > Engine.AFTERBURNER_THRESHOLD
-    self.overrideLabel.Visible = controls.limiterOverride
-    self.manualLabel.Visible = controls.manual
+    self.airbrakeLabel.Visible = controls.airbrake
+    showManualAxes(self.manualLabel, controls.manualAxes)
+    self.boostLabel.Visible = controls.boost
     placeMarker(self.aimReticle, aimViewportPoint)
     placeMarker(self.noseMarker, noseViewportPoint)
 end

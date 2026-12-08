@@ -64,8 +64,9 @@ local function forceBodyFor(
     mach: number,
     dynamicPressureTimesArea: number
 ): Vec3.Vec3
-    local liftCoefficient = Lookup.sample2D(config.liftCoefficient, flowAngles.aoaRad, mach)
-    local dragCoefficient = dragCoefficientFor(config, liftCoefficient, flowAngles.aoaRad, mach)
+    local tableLiftCoefficient = Lookup.sample2D(config.liftCoefficient, flowAngles.aoaRad, mach)
+    local liftCoefficient = tableLiftCoefficient * config.liftScale
+    local dragCoefficient = dragCoefficientFor(config, tableLiftCoefficient, flowAngles.aoaRad, mach)
     local sideForceCoefficient = config.sideForcePerBeta * flowAngles.betaRad
     local dragDirection = Vec3.scale(Vec3.normalize(bodyVelocity, Vec3.zero), -1)
     local coefficientVector = Vec3.add(
@@ -104,6 +105,19 @@ local function momentBodyFor(
     local pitchMoment = dynamicPressureTimesArea * config.meanChordM * pitchCoefficient
     local yawMoment = dynamicPressureTimesArea * config.wingSpanM * yawCoefficient
     return Vec3.new(pitchMoment, -yawMoment, -rollMoment)
+end
+
+local function airflowDirectionBody(aoaRad: number, betaRad: number): Vec3.Vec3
+    local cosBeta = math.cos(betaRad)
+    return Vec3.new(math.sin(betaRad), -math.sin(aoaRad) * cosBeta, -math.cos(aoaRad) * cosBeta)
+end
+
+function Aerodynamics.airbrakeForceBody(aero: AeroResult, config: Types.AircraftConfig): Vec3.Vec3
+    if not (aero.airspeed >= MINIMUM_FLOW_ANGLE_AIRSPEED_METERS_PER_SECOND) then
+        return Vec3.zero
+    end
+    local dragNewtons = config.airbrakeDragCoefficient * aero.dynamicPressure * config.wingAreaM2
+    return Vec3.scale(airflowDirectionBody(aero.aoaRad, aero.betaRad), -dragNewtons)
 end
 
 function Aerodynamics.compute(state: Types.FlightState, config: Types.AircraftConfig): AeroResult
