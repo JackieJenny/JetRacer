@@ -1,7 +1,6 @@
 --!strict
+local CanyonGeometry = require("./CanyonGeometry")
 local CanyonLayout = require("./CanyonLayout")
-
-export type CanyonTier = { startHeightFraction: number, halfWidthMeters: number }
 
 local layout: CanyonLayout.LayoutConfig = {
     seed = 20261208,
@@ -28,18 +27,27 @@ local layout: CanyonLayout.LayoutConfig = {
     maxFloorPullG = 1,
 }
 
-local tiers: { CanyonTier } = {
-    { startHeightFraction = 0, halfWidthMeters = 90 },
-    { startHeightFraction = 0.4, halfWidthMeters = 130 },
-    { startHeightFraction = 0.75, halfWidthMeters = 180 },
+local geometry: CanyonGeometry.GeometryConfig = {
+    tiers = {
+        { startHeightFraction = 0, halfWidthMeters = 90 },
+        { startHeightFraction = 0.4, halfWidthMeters = 130 },
+        { startHeightFraction = 0.75, halfWidthMeters = 180 },
+    },
+    plateauTopMeters = 300,
+    rimWidthMeters = 400,
+    groundHalfExtentMeters = 8000,
+    groundTileSizeMeters = 2000,
+    groundThicknessMeters = 16,
+    burialDepthMeters = 16,
+    straightSpanMeters = 200,
+    bendSpanMeters = 24,
+    spanOverlapMeters = 2,
+    clearanceSampleSpacingMeters = 20,
 }
 
 return {
     layout = layout,
-    tiers = tiers,
-    plateauTopMeters = 300,
-    rimWidthMeters = 400,
-    groundHalfExtentMeters = 8000,
+    geometry = geometry,
     airStartDistanceMeters = 200,
     airStartHeightAboveFloorMeters = 60,
 }
