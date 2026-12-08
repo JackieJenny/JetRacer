@@ -1,0 +1,35 @@
+{
+    "name": "RobloxJetGame",
+    "tree": {
+        "$className": "DataModel",
+        "ReplicatedStorage": {
+            "Shared": {
+                "$path": "src/shared"
+            }
+        },
+        "Workspace": {
+            "$className": "Workspace",
+            "$properties": {
+                "StreamingEnabled": false
+            }
+        },
+        "StarterPlayer": {
+            "$className": "StarterPlayer",
+            "$properties": {
+                "EnableMouseLockOption": false
+            },
+            "StarterPlayerScripts": {
+                "$className": "StarterPlayerScripts",
+                "Client": {
+                    "$path": "src/client"
+                }
+            }
+        },
+        "ServerScriptService": {
+            "$className": "ServerScriptService",
+            "Server": {
+                "$path": "src/server"
+            }
+        }
+    }
+}

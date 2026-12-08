@@ -1,0 +1,103 @@
+--!strict
+local FlyByWire = require("../FlightModel/FlyByWire")
+local Physics = require("../Physics")
+local Quat = require("../Math/Quat")
+local Types = require("../Types")
+local Vec3 = require("../Math/Vec3")
+
+local BODY_FORWARD = Vec3.new(0, 0, -1)
+local BODY_UP = Vec3.new(0, 1, 0)
+local WORLD_UP = Vec3.new(0, 1, 0)
+local DIRECTLY_BEHIND_TOLERANCE = 1e-6
+
+local AIM_ROLL_FULL_AUTHORITY_ANGLE_RAD = math.rad(15)
+local ROLL_ANGLE_GAIN_PER_SEC = 2.5
+local ROLL_RATE_DAMPING_GAIN = 1.0
+local PITCH_ANGLE_GAIN_PER_SEC = 1.6
+local PITCH_RATE_DAMPING_GAIN = 0.6
+local YAW_ANGLE_GAIN_PER_RAD = 4
+local MAX_YAW_STICK = 0.3
+
+local MouseAimInstructor = {}
+
+local function rollRate(state: Types.FlightState): number
+    return -state.bodyRate.z
+end
+
+local function aimInBodyFrame(orientation: Quat.Quat, aimDirectionWorld: Vec3.Vec3): Vec3.Vec3
+    local aimWorld = Vec3.normalize(aimDirectionWorld, Quat.forward(orientation))
+    local aimBody = Quat.inverseRotate(orientation, aimWorld)
+    if Vec3.length(Vec3.add(aimBody, BODY_FORWARD)) < DIRECTLY_BEHIND_TOLERANCE then
+        return BODY_UP
+    end
+    return aimBody
+end
+
+local function directionAcrossNose(directionBody: Vec3.Vec3): Vec3.Vec3
+    return Vec3.normalize(Vec3.new(directionBody.x, directionBody.y, 0), BODY_UP)
+end
+
+local function angleOffNose(aimBody: Vec3.Vec3): number
+    return math.atan2(math.sqrt(aimBody.x * aimBody.x + aimBody.y * aimBody.y), -aimBody.z)
+end
+
+local function rollReferenceAcrossNose(orientation: Quat.Quat, aimBody: Vec3.Vec3): Vec3.Vec3
+    local aimAuthority = math.clamp(angleOffNose(aimBody) / AIM_ROLL_FULL_AUTHORITY_ANGLE_RAD, 0, 1)
+    local worldUpBody = Quat.inverseRotate(orientation, WORLD_UP)
+    return Vec3.add(
+        Vec3.scale(directionAcrossNose(aimBody), aimAuthority),
+        Vec3.scale(directionAcrossNose(worldUpBody), 1 - aimAuthority)
+    )
+end
+
+local function rollErrorRad(orientation: Quat.Quat, aimBody: Vec3.Vec3): number
+    local reference = rollReferenceAcrossNose(orientation, aimBody)
+    return math.atan2(reference.x, reference.y)
+end
+
+local function rollStick(state: Types.FlightState, rollError: number, limits: Types.FlyByWireLimits): number
+    local commandedRollRate = ROLL_ANGLE_GAIN_PER_SEC * rollError - ROLL_RATE_DAMPING_GAIN * rollRate(state)
+    return math.clamp(commandedRollRate / limits.maxRollRateRadPerSec, -1, 1)
+end
+
+local function pitchStick(
+    state: Types.FlightState,
+    aimBody: Vec3.Vec3,
+    rollError: number,
+    limits: Types.FlyByWireLimits
+): number
+    local pitchErrorRad = math.atan2(aimBody.y, -aimBody.z)
+    local alignedWeight = math.max(math.cos(rollError), 0)
+    local gravityHoldG = Quat.inverseRotate(state.orientation, WORLD_UP).y
+    local loadFactorPerPitchRate = Vec3.length(state.velocity)
+        / Physics.STANDARD_GRAVITY_METERS_PER_SECOND_SQUARED
+    local commandedLoadFactorG = gravityHoldG
+        + loadFactorPerPitchRate
+            * (alignedWeight * PITCH_ANGLE_GAIN_PER_SEC * pitchErrorRad - PITCH_RATE_DAMPING_GAIN * state.bodyRate.x)
+    return FlyByWire.stickForLoadFactorG(commandedLoadFactorG, limits)
+end
+
+local function yawStick(aimBody: Vec3.Vec3): number
+    local sideErrorRad = math.atan2(aimBody.x, -aimBody.z)
+    return math.clamp(YAW_ANGLE_GAIN_PER_RAD * sideErrorRad, -MAX_YAW_STICK, MAX_YAW_STICK)
+end
+
+function MouseAimInstructor.compute(
+    state: Types.FlightState,
+    aimDirectionWorld: Vec3.Vec3,
+    throttle: number,
+    limiterOverride: boolean,
+    config: Types.AircraftConfig
+): Types.StickInputs
+    local aimBody = aimInBodyFrame(state.orientation, aimDirectionWorld)
+    local rollError = rollErrorRad(state.orientation, aimBody)
+    return {
+        pitch = pitchStick(state, aimBody, rollError, config.fbw),
+        roll = rollStick(state, rollError, config.fbw),
+        yaw = yawStick(aimBody),
+        throttle = throttle,
+        limiterOverride = limiterOverride,
+    }
+end
+
+return MouseAimInstructor
