@@ -11,7 +11,7 @@ Immersion. The player can fly from the pilot's seat instead of behind the jet.
 ## Goals
 
 - A cockpit camera the player can switch to and from at any time.
-- The view feels anchored to the jet: it rolls and pitches with the airframe and shows the nose and canopy.
+- The view is from the pilot's seat and steers exactly like the chase camera (owner decision, 2026-12-10).
 - Mouse-aim steering keeps working: the aim reticle stays on screen in hard turns.
 
 ## Non-goals
@@ -24,15 +24,14 @@ Immersion. The player can fly from the pilot's seat instead of behind the jet.
 ## Anti-goals
 
 - Losing the reticle off screen during normal hard turns (steering blind).
-- A view that feels like a floating camera with a cockpit pinned to it.
 
 ## Approaches
 
 | Approach | Trade-off | Decision |
 |---|---|---|
 | A. Head fixed to the jet | Most pilot-like; the reticle leaves the screen in hard turns | ✗ |
-| B. Head follows the aim fully (War Thunder mouse-aim cockpit) | Easy steering; feels like a floating camera | ✗ |
-| C. Head turns part of the way toward the aim, within neck limits | Keeps the roll and nose of A and the reticle on screen; more tuning | **Owner picked** |
+| B. Head follows the aim fully (War Thunder mouse-aim cockpit) | Easy steering; same mouse feel as the chase camera | **Owner picked (2026-12-10)** |
+| C. Head turns part of the way toward the aim, within neck limits | Keeps the roll and nose of A and the reticle on screen; more tuning | First pick; dropped after playtest |
 
 | Cockpit geometry | Trade-off | Decision |
 |---|---|---|
@@ -48,15 +47,13 @@ Immersion. The player can fly from the pilot's seat instead of behind the jet.
 - The game starts in chase view.
 - A reset or crash keeps the current view.
 
-### Head movement (owner picked C)
+### Head movement (owner decision, changed 2026-12-10)
 
-- The eye sits at the pilot's position: above the fuselage top and forward of the wing. It moves, rolls and pitches with the jet's pose.
-- The aim direction is expressed in the jet's body frame as a yaw and pitch angle from the nose.
-- The head's target angles are a fixed fraction of those angles, clamped to neck limits. Starting values, tuned in playtest: fraction about 0.7; yaw ±100°; pitch 30° down to 70° up.
-- The head eases toward its target with the critically damped smoothing the chase camera already uses (`CriticalDamping`).
-- The head does not roll relative to the jet.
-- The fraction, limits, smoothing frequency and eye position are named constants.
-- The head-angle maths (body-frame angles, fraction, clamping) is pure and lives in `src/shared/Camera/`, so it can be tested.
+Owner first picked C. After playtesting, the mouse control felt broken, and the owner changed it to: **exactly the chase camera's behaviour, from the cockpit.**
+
+- The camera sits at the pilot's eye: above the fuselage top and forward of the wing. Its position moves with the jet's pose.
+- Its orientation is the mouse aim orientation, unsmoothed, as in the chase camera. The cockpit frame swings around the view as the jet catches up with the aim.
+- The eye position is a named constant.
 
 ### Cockpit geometry (owner picked 1)
 
@@ -71,7 +68,7 @@ The HUD, the aim reticle and nose marker (projected through whichever camera is 
 
 ## Tests
 
-Only the head-angle maths: body-frame conversion signs (left/right, up/down), the fraction, and clamping at each limit. The cockpit's look and the camera wiring are checked in the playtest.
+None. The camera is glue between the aim and the jet pose, so the playtest checks it.
 
 ## Left to the builder
 
@@ -81,7 +78,7 @@ Exact eye position, part sizes and colours, module names, and how the controller
 
 1. Press V in flight: the view moves to the seat and back without a jump in steering.
 2. Level flight: the nose and canopy frame are visible; the horizon is level.
-3. Roll: the canyon rolls around you; the frame stays put.
-4. Hard turn with the mouse: the head turns into the turn and the reticle stays on screen.
+3. Roll: the cockpit frame rolls around the view, as the jet does in chase view.
+4. Hard turn with the mouse: the view follows the mouse exactly as in chase view, and the cockpit frame swings around it.
 5. Crash and R: the view stays in cockpit mode after the reset.
 6. Chase view: the canopy shows on the jet and nothing else changed.

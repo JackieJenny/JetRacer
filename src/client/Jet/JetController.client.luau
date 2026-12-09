@@ -175,7 +175,6 @@ local function respawn()
     hud:resetAirframeDisplay()
     input:reset(Quat.forward(AIR_START_HEADING))
     chaseCamera:reset()
-    cockpitCamera:reset()
     speedFieldOfView:reset()
     speedEffects:reset()
     jet:setCrashed(false)
@@ -330,7 +329,6 @@ end
 local function switchCameraView()
     if cameraView == "chase" then
         cameraView = "cockpit"
-        cockpitCamera:reset()
     else
         cameraView = "chase"
         chaseCamera:reset()
@@ -342,7 +340,7 @@ local function updateActiveCamera(jetPivot: CFrame, frameSeconds: number)
         switchCameraView()
     end
     if cameraView == "cockpit" then
-        cockpitCamera:update(jetPivot, currentState.orientation, input:aimOrientation(), frameSeconds)
+        cockpitCamera:update(jetPivot, input:aimOrientation())
     else
         chaseCamera:update(jetPivot.Position, input:aimOrientation(), frameSeconds)
     end
