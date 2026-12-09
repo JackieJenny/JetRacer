@@ -47,3 +47,13 @@ None. Verification: `rojo build`, check the built place's properties, and run th
 1. In Studio, command bar: `print(game.Lighting:GetSunDirection())`. Expect about `0, 0.21, -0.98`. If not, the community formula is wrong, so stop and re-derive.
 2. Spawn: the sun is dead ahead, low over the far end of the straight, with rays.
 3. Say whether the backlit walls are too dark, and whether the rays are too strong or too weak.
+
+## Owner change, 2026-12-09: sunset, less glare
+
+The sun was the right place but too big, too bright and had too many rays when looked at directly. The owner asked for a sunset that looks as realistic as possible, keeping the rays over the canyon.
+
+- Sun height 12° → **7°** (`GeographicLatitude` −59.5): it grazes the far rim of the first straight at the spawn (the rim is about 6.6° up from there) and slides behind the rock as you fly toward it. Lower would hide it at the spawn.
+- `SunAngularSize` 21 → **10**.
+- Glare when looking into the sun: `SunRays` Intensity 0.204 → **0.1**, Spread 1 → **0.7**. `Bloom` Intensity 1 → **0.4**, Threshold 0.8 → **1.5**, Size 2 → **24** (only the sun blooms, and softly). `ColorCorrection` Brightness 0.1 → **0**, Contrast 0.2 → **0.1**, tint slightly warmer (255, 240, 222).
+- Sunset light: `GlobalShadows` **on** (long wall shadows across the floor), `ColorShift_Top` **(255, 170, 110)** for orange light on sunlit faces, `OutdoorAmbient` (128, 128, 128) → **(120, 100, 90)** and `Ambient` → **(70, 62, 60)** so the shade is darker and warm. `Atmosphere` Haze 0 → **1.5** for a warm band at the horizon, Glare 0 → **0.3** for a soft halo around the sun instead of hard rays. Density and offset stay at the owner's 0.22 and 0.25.
+- All builder's calls, not flown. Shadows cost frame rate in a 20k-part canyon: check Shift+F5.
