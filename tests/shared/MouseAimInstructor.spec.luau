@@ -233,6 +233,61 @@ TestKit.test("closed loop rolls an inverted jet upright onto an aim ahead", func
     )
 end)
 
+local DIVE_AIM_OFFSET_RAD = math.rad(20)
+local DIVE_DEADLINE_SECONDS = 6
+local CLOSED_LOOP_DIVE_OFFSET_RAD = math.rad(30)
+local PUSH_BAND_INSIDE_CLOCK_RAD = math.rad(150)
+local PULL_SIDE_CLOCK_RAD = math.rad(110)
+
+local function aimAroundNose(offNoseRad: number, clockFromTopRad: number): Vec3.Vec3
+    local acrossNose = Vec3.new(math.sin(clockFromTopRad), math.cos(clockFromTopRad), 0)
+    return Vec3.add(Vec3.scale(acrossNose, math.sin(offNoseRad)), Vec3.new(0, 0, -math.cos(offNoseRad)))
+end
+
+TestKit.test("aim straight below the nose pushes without rolling", function()
+    local inputs = computeAt(aimAboveNose(-DIVE_AIM_OFFSET_RAD))
+    TestKit.expectTrue(inputs.pitch < 0, "pitch stick forward")
+    TestKit.expectTrue(math.abs(inputs.roll) < NEUTRAL_STICK_TOLERANCE, "roll near neutral")
+end)
+
+TestKit.test("aim below and a little right pushes and rolls the belly toward it", function()
+    local inputs = computeAt(aimAroundNose(DIVE_AIM_OFFSET_RAD, PUSH_BAND_INSIDE_CLOCK_RAD))
+    TestKit.expectTrue(inputs.pitch < 0, "pitch stick forward")
+    TestKit.expectTrue(inputs.roll < 0, "rolls left so the belly faces down and right")
+end)
+
+TestKit.test("aim more to the side than below still rolls toward it and pulls", function()
+    local inputs = computeAt(aimAroundNose(DIVE_AIM_OFFSET_RAD, PULL_SIDE_CLOCK_RAD))
+    TestKit.expectTrue(inputs.roll > 0, "rolls right so the canopy faces the aim")
+end)
+
+TestKit.test("closed loop dives onto an aim 30 degrees below level without rolling inverted", function()
+    local aim = aimAboveNose(-CLOSED_LOOP_DIVE_OFFSET_RAD)
+    local state = cruiseState()
+    local secondsToTrack: number? = nil
+    local everInverted = false
+    for _ = 1, math.floor(DIVE_DEADLINE_SECONDS / Simulator.TIMESTEP + 0.5) do
+        local inputs = MouseAimInstructor.compute(state, aim, CRUISE_THROTTLE, false, F16)
+        state = Simulator.step(state, inputs, F16, math.huge).state
+        everInverted = everInverted or Quat.up(state.orientation).y <= 0
+        if
+            secondsToTrack == nil
+            and angleBetween(Quat.forward(state.orientation), aim) < TRACKING_TOLERANCE_RAD
+        then
+            secondsToTrack = state.simTime
+        end
+    end
+    TestKit.expectTrue(not everInverted, "the canopy never points below the horizon")
+    TestKit.expectTrue(
+        secondsToTrack ~= nil,
+        string.format(
+            "nose within 5 degrees of aim by %g s (got %s)",
+            DIVE_DEADLINE_SECONDS,
+            tostring(secondsToTrack)
+        )
+    )
+end)
+
 TestKit.test("throttle and airbrake pass through unchanged", function()
     local aim = aimRightOfNose(math.rad(45))
     local braking = MouseAimInstructor.compute(cruiseState(), aim, 0.37, true, F16)

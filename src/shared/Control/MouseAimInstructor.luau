@@ -11,6 +11,7 @@ local WORLD_UP = Vec3.new(0, 1, 0)
 local DIRECTLY_BEHIND_TOLERANCE = 1e-6
 
 local AIM_ROLL_FULL_AUTHORITY_ANGLE_RAD = math.rad(8)
+local PUSH_BAND_HALF_ANGLE_RAD = math.rad(60)
 local ROLL_ANGLE_GAIN_PER_SEC = 2.5
 local ROLL_RATE_DAMPING_GAIN = 1.0
 local PITCH_ANGLE_GAIN_PER_SEC = 2.2
@@ -41,11 +42,24 @@ local function angleOffNose(aimBody: Vec3.Vec3): number
     return math.atan2(math.sqrt(aimBody.x * aimBody.x + aimBody.y * aimBody.y), -aimBody.z)
 end
 
+local function isMostlyBelowNose(aimAcrossNose: Vec3.Vec3): boolean
+    local clockFromCanopyRad = math.atan2(aimAcrossNose.x, aimAcrossNose.y)
+    return math.abs(clockFromCanopyRad) > math.pi - PUSH_BAND_HALF_ANGLE_RAD
+end
+
+local function canopyTargetAcrossNose(aimBody: Vec3.Vec3): Vec3.Vec3
+    local aimAcrossNose = directionAcrossNose(aimBody)
+    if isMostlyBelowNose(aimAcrossNose) then
+        return Vec3.scale(aimAcrossNose, -1)
+    end
+    return aimAcrossNose
+end
+
 local function rollReferenceAcrossNose(orientation: Quat.Quat, aimBody: Vec3.Vec3): Vec3.Vec3
     local aimAuthority = math.clamp(angleOffNose(aimBody) / AIM_ROLL_FULL_AUTHORITY_ANGLE_RAD, 0, 1)
     local worldUpBody = Quat.inverseRotate(orientation, WORLD_UP)
     return Vec3.add(
-        Vec3.scale(directionAcrossNose(aimBody), aimAuthority),
+        Vec3.scale(canopyTargetAcrossNose(aimBody), aimAuthority),
         Vec3.scale(directionAcrossNose(worldUpBody), 1 - aimAuthority)
     )
 end
