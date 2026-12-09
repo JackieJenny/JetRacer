@@ -1,5 +1,7 @@
 # M1.9: the canyon is built from Parts on the client
 
+> **Partly superseded by [M1.10](m1-10-baked-rock-canyon.md).** The map is no longer built on the client at load; it is baked into the place. `src/client/Maps/` and the TestArea map are gone, and the part budget is 30,000. The Parts-instead-of-Terrain decision and the corridor guarantee still stand.
+
 Owner change, 2026-12-09. This replaces spec §8.9 "built with Roblox Terrain" for the canyon map.
 
 ## Why
@@ -28,7 +30,7 @@ The TestArea map moved to the client with it (`src/client/Maps/TestArea.luau`) a
 
 ## Rulings (builder's calls)
 
-1. **The map is built on each client, not the server.** This is what makes loading fast: nothing is sent over the network, and generation plus geometry takes about 0.04 s. Collision and proximity already run on the client, so they see the same parts. The server currently uses no map geometry. When server-side re-simulation (§8.11) needs it, the server can generate the identical boxes from the same seed with `CanyonGeometry.boxes`, without any replication.
+1. **(Superseded by M1.10: the map is now baked into the place.) The map is built on each client, not the server.** This is what makes loading fast: nothing is sent over the network, and generation plus geometry takes about 0.04 s. Collision and proximity already run on the client, so they see the same parts. The server currently uses no map geometry. When server-side re-simulation (§8.11) needs it, the server can generate the identical boxes from the same seed with `CanyonGeometry.boxes`, without any replication.
 2. **The canyon edge stays within 0.5 m laterally and 1 m vertically of the intended shape**, checked every 10 m along the whole 31.8 km route. Terrain voxels were 4 m, so the Part canyon is closer to the design than the terrain one was.
 3. **Part budget: 8,000.** The test fails above it, which protects load time.
 
