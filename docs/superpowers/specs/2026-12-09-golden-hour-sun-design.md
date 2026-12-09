@@ -57,3 +57,11 @@ The sun was the right place but too big, too bright and had too many rays when l
 - Glare when looking into the sun: `SunRays` Intensity 0.204 → **0.1**, Spread 1 → **0.7**. `Bloom` Intensity 1 → **0.4**, Threshold 0.8 → **1.5**, Size 2 → **24** (only the sun blooms, and softly). `ColorCorrection` Brightness 0.1 → **0**, Contrast 0.2 → **0.1**, tint slightly warmer (255, 240, 222).
 - Sunset light: `GlobalShadows` **on** (long wall shadows across the floor), `ColorShift_Top` **(255, 170, 110)** for orange light on sunlit faces, `OutdoorAmbient` (128, 128, 128) → **(120, 100, 90)** and `Ambient` → **(70, 62, 60)** so the shade is darker and warm. `Atmosphere` Haze 0 → **1.5** for a warm band at the horizon, Glare 0 → **0.3** for a soft halo around the sun instead of hard rays. Density and offset stay at the owner's 0.22 and 0.25.
 - All builder's calls, not flown. Shadows cost frame rate in a 20k-part canyon: check Shift+F5.
+
+## Owner change, 2026-12-09: afternoon sun height
+
+The owner asked for the sun higher in the sky, at an afternoon height.
+
+- Sun height 7° → **30°** (`GeographicLatitude` −36.5). Still dead ahead of the spawn on the canyon line (`TimeOfDay` stays 12:00). Expected `GetSunDirection() ≈ (0, 0.5, −0.866)`.
+- 30° is a builder's call: well clear of the canyon rims, and still inside the roughly 35° the camera shows above the nose in level flight.
+- The sunset colour settings above (orange `ColorShift_Top`, warm ambient, haze) are unchanged.
