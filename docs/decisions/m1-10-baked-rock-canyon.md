@@ -69,3 +69,29 @@ The Part canyon from M1.9 removed the popping, but the walls were smooth stepped
 5. Fly low along the walls and hit one: you crash where the wall visibly is, and never pass through.
 6. Look at the rim from above: the lip should rise gently away from the canyon, not hang over it.
 7. Check the frame rate in the canyon (Shift+F5), and say if it drops.
+
+## Update, 2026-12-09: the canyon floor is a river
+
+Owner decision. This overrides the canyon-walls plan's constraint that the flat Sand floor would not change. A first try (Ground material with patchy shading) looked too dark and was reverted.
+
+- **Floor parts** are now deep blue-green (RGB 38, 92, 108) **Glass** with **Reflectance 0.3**, so they pick up the sky like water. Nothing else about the floor changed: same shape, same parts (20,365 in total) and still solid, so hitting the water is a crash.
+- **Why not real water:** Roblox's animated water exists only in Terrain. The map is Parts by owner decision (M1.9), and a baked `.rbxm` can't hold Terrain. So this water has no waves or ripples.
+- **The floor follows the route's gentle climbs and dips** (up to 6%), so the river visibly slopes in places, like rapids.
+- **Not verified:** the look in Studio. Tuning is two numbers: the floor colour in `CanyonConfig` and `REFLECTANCE.Floor` in `scripts/bake-map.luau`, then a re-bake.
+- **Animated ripples (owner request, same day):** based on a Creator Store water model the owner supplied (inspected: one harmless frame-cycling script, not used as is).
+  - Each floor part now has one `Texture` named `WaterRipples` on its top face. It uses Roblox's built-in terrain-water ripple images (`rbxasset://textures/water/normal_01.dds` to `normal_25.dds`, so no upload is needed), tinted black at 50% transparency and tiled every 30 studs.
+  - The new client script `src/client/World/WaterAnimator.client.luau` cycles all 813 textures through the 25 frames at 20 frames per second, and scrolls them along each part at 3 studs per second so the river flows.
+  - The settings live in `src/shared/WaterRipples.luau`, shared by the bake and the animator.
+  - **Verified headless:** the built place has 813 floor parts, each with a ripple texture on its top face, plus the animator script.
+  - **Not verified:** the look, the flow direction (if it runs uphill against the route, flip the sign in `flowOffsetStuds`), and the frame-rate cost of 813 texture updates 20 times per second.
+- **Revised after playtest (same day): frozen, large, continuous ripples.** The owner said the water looked like one square repeated, and the animation didn't matter.
+  - Animation removed (`WaterAnimator` deleted). The ripple texture is one fixed frame (`normal_01.dds`).
+  - The tile is now 240 studs, wider than the 180 m river (was 30).
+  - Each floor part's texture is offset by the world position of its face corner, so the pattern carries on across part boundaries instead of restarting every 20 m. That restarting was the main cause of the blocky look.
+  - **Owner asked for random rotation or flips per part.** Not built: Roblox `Texture` has no rotation or flip property, and per-part changes would put a hard seam every 20 m. Raised with the owner.
+  - **Not verified:** Roblox's texture origin and axis directions on a Top face can't be checked headless. If seams still show every 20 m on straights, flip `TEXTURE_U_ALIGNMENT_SIGN` or `TEXTURE_V_ALIGNMENT_SIGN` in `scripts/bake-map.luau` and re-bake. Small seams on bends are expected, because the parts turn there.
+- **Fix (same day): gaps between the water and the wall base.**
+  - The rock surface is only ever pushed outward (by up to 15 m of bulge), but the floor stopped at the 90 m corridor edge. Where a wall bulged out at water level, a strip of lower rock showed between the water's edge and the wall. It was there with the sand floor too, but blue water made it obvious.
+  - The floor now reaches 90 + 15 + 10 = 115 m each side (new `floorUnderWallMeters = 10`), so the water runs under the wall base everywhere. This is below the water surface, so the flying corridor is unchanged.
+  - New test, "the water meets the wall base with no hole": at every 40 m along the course and in the hairpin, it finds where the wall starts just above the water and requires water from the centre line to 2 m past that point.
+  - With the old floor width the test fails, at 92 m across with the wall base at 90.5 m. With the fix it passes. All 298 tests pass and the map is re-baked (still 20,365 parts).

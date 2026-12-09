@@ -68,9 +68,10 @@ local geometry: CanyonGeometry.GeometryConfig = {
     rimLipWidthMeters = 12,
     rimLipHeightMeters = 6,
     rimLipEmbedMeters = 1,
+    floorUnderWallMeters = 10,
     surfaceColors = {
         Ground = { red = 106, green = 127, blue = 63 },
-        Floor = { red = 143, green = 126, blue = 95 },
+        Floor = { red = 38, green = 92, blue = 108 },
         Core = { red = 137, green = 90, blue = 71 },
         Rock = { red = 137, green = 90, blue = 71 },
     },

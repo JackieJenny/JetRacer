@@ -26,6 +26,8 @@ local CLIMB_LENGTH_METERS = 3000
 local CLIMB_START_FLOOR_METERS = 10
 local CLIMB_END_FLOOR_METERS = 130
 local AXES_TOLERANCE = 1e-12
+local FLOOR_EDGE_PROBE_MARGIN_METERS = 10
+local WALL_BASE_SEARCH_STEP_METERS = 0.5
 
 type Probe = { x: number, y: number, z: number, label: string }
 type BoxGrid = { [string]: { CanyonGeometry.Box } }
@@ -169,6 +171,60 @@ local function expectCorridorOpen(layout: CanyonLayout.Layout, grid: BoxGrid)
     end
 end
 
+local function isWater(grid: BoxGrid, probe: Probe): boolean
+    local column = math.floor(probe.x / GRID_CELL_METERS)
+    local row = math.floor(probe.z / GRID_CELL_METERS)
+    for _, box in grid[cellKey(column, row)] or {} do
+        if box.surface == "Floor" and contains(box, probe) then
+            return true
+        end
+    end
+    return false
+end
+
+local function wallBaseLateralMeters(grid: BoxGrid, station: CanyonLayout.PathPoint, side: number): number
+    local reachMeters = tiers[1].halfWidthMeters
+        + geometry.bulgeAmplitudeMeters
+        + FLOOR_EDGE_PROBE_MARGIN_METERS
+    for lateral = tiers[1].halfWidthMeters - LATERAL_TOLERANCE_METERS, reachMeters, WALL_BASE_SEARCH_STEP_METERS do
+        local probe = probeAt(
+            station,
+            side * lateral,
+            station.floorMeters + VERTICAL_TOLERANCE_METERS,
+            "wall base search"
+        )
+        if isSolid(grid, probe, false) then
+            return lateral
+        end
+    end
+    return reachMeters
+end
+
+local function expectFloorMeetsWalls(layout: CanyonLayout.Layout, grid: BoxGrid)
+    for _, station in CanyonLayout.sample(layout, WATERTIGHT_PROBE_SPACING_METERS) do
+        for _, side in { -1, 1 } do
+            local wallBase = wallBaseLateralMeters(grid, station, side)
+            for lateral = 0, wallBase + WATERTIGHT_LATERAL_STEP_METERS, WATERTIGHT_LATERAL_STEP_METERS do
+                local probe = probeAt(
+                    station,
+                    side * lateral,
+                    station.floorMeters - VERTICAL_TOLERANCE_METERS,
+                    string.format(
+                        "under the water on side %d at %.1f m across (wall base at %.1f m)",
+                        side,
+                        lateral,
+                        wallBase
+                    )
+                )
+                TestKit.expectTrue(
+                    isWater(grid, probe),
+                    probe.label .. " is not water: a gap shows before the wall"
+                )
+            end
+        end
+    end
+end
+
 local function expectWatertight(layout: CanyonLayout.Layout, grid: BoxGrid)
     local outermost = tiers[#tiers].halfWidthMeters + WATERTIGHT_DEPTH_BEHIND_TIER_METERS
     for _, station in CanyonLayout.sample(layout, WATERTIGHT_PROBE_SPACING_METERS) do
@@ -303,6 +359,10 @@ TestKit.test("the rock has no gap between the corridor and solid rock along the 
     expectWatertight(courseLayout, buildGrid(courseBoxes))
 end)
 
+TestKit.test("the water meets the wall base with no hole along the course", function()
+    expectFloorMeetsWalls(courseLayout, buildGrid(courseBoxes))
+end)
+
 TestKit.test(
     "two passes 700 m apart share one plateau without either rim filling the other canyon",
     function()
@@ -310,6 +370,7 @@ TestKit.test(
         local grid = buildGrid(CanyonGeometry.boxes(hairpin, geometry))
         expectCorridorOpen(hairpin, grid)
         expectWatertight(hairpin, grid)
+        expectFloorMeetsWalls(hairpin, grid)
         local midStraight = CanyonLayout.pointAt(hairpin, HAIRPIN_STRAIGHT_METERS / 2)
         local plateauHeight = geometry.plateauTopMeters - PLATEAU_PROBE_DEPTH_METERS
         local between =

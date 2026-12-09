@@ -56,6 +56,7 @@ export type GeometryConfig = {
     rimLipWidthMeters: number,
     rimLipHeightMeters: number,
     rimLipEmbedMeters: number,
+    floorUnderWallMeters: number,
     surfaceColors: { [Surface]: Color },
 }
 
@@ -311,6 +312,8 @@ local function appendFloorAndCore(
     topFractions: { number }
 )
     local floorHalfWidth = config.tiers[1].halfWidthMeters
+        + config.bulgeAmplitudeMeters
+        + config.floorUnderWallMeters
     table.insert(
         boxes,
         spanBox(
