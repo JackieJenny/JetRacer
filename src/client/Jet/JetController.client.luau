@@ -27,6 +27,7 @@ local LoadingCover = require(ReplicatedFirst:WaitForChild("First"):WaitForChild(
 
 local Client = script.Parent.Parent
 local ChaseCamera = require(Client.Camera.ChaseCamera)
+local CockpitCamera = require(Client.Camera.CockpitCamera)
 local SpeedEffects = require(Client.Camera.SpeedEffects)
 local SpeedFieldOfView = require(Client.Camera.SpeedFieldOfView)
 local Viewport = require(Client.Camera.Viewport)
@@ -120,6 +121,7 @@ local jet = JetModel.new()
 local input = InputReader.new()
 local collisionIgnore: { Instance } = { jet.model }
 local chaseCamera = ChaseCamera.new(workspace.CurrentCamera)
+local cockpitCamera = CockpitCamera.new(workspace.CurrentCamera)
 local speedEffects = SpeedEffects.new(workspace.CurrentCamera)
 local speedFieldOfView = SpeedFieldOfView.new(workspace.CurrentCamera)
 local hud = Hud.new(playerGui, collisionIgnore, F16.airframe)
@@ -140,6 +142,9 @@ end
 
 local keyboardMix = KeyboardStick.initial()
 local manualAxes = noManualAxes()
+
+type CameraView = "chase" | "cockpit"
+local cameraView: CameraView = "chase"
 
 type CoverState = "holding" | "revealing" | "open"
 local coverState: CoverState = "holding"
@@ -170,6 +175,7 @@ local function respawn()
     hud:resetAirframeDisplay()
     input:reset(Quat.forward(AIR_START_HEADING))
     chaseCamera:reset()
+    cockpitCamera:reset()
     speedFieldOfView:reset()
     speedEffects:reset()
     jet:setCrashed(false)
@@ -321,6 +327,27 @@ local function onFlightStep(frameSeconds: number)
     simulateFrame(frameSeconds)
 end
 
+local function switchCameraView()
+    if cameraView == "chase" then
+        cameraView = "cockpit"
+        cockpitCamera:reset()
+    else
+        cameraView = "chase"
+        chaseCamera:reset()
+    end
+end
+
+local function updateActiveCamera(jetPivot: CFrame, frameSeconds: number)
+    if input:consumeViewToggle() then
+        switchCameraView()
+    end
+    if cameraView == "cockpit" then
+        cockpitCamera:update(jetPivot, currentState.orientation, input:aimOrientation(), frameSeconds)
+    else
+        chaseCamera:update(jetPivot.Position, input:aimOrientation(), frameSeconds)
+    end
+end
+
 local function onCameraStep(frameSeconds: number)
     local telemetry = latestTelemetry
     local mach = if telemetry then telemetry.mach else 0
@@ -332,7 +359,7 @@ local function onCameraStep(frameSeconds: number)
         proximityDistanceMeters = latestProximity.distanceMeters,
         crashed = crashed,
     }, frameSeconds)
-    chaseCamera:update(jetPivot.Position, input:aimOrientation(), frameSeconds)
+    updateActiveCamera(jetPivot, frameSeconds)
     speedFieldOfView:update(mach, alongTrackAccelerationMetersPerSecondSquared, frameSeconds)
 end
 

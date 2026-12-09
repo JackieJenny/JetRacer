@@ -20,6 +20,7 @@ local ROLL_RIGHT_KEY = Enum.KeyCode.D
 local YAW_LEFT_KEY = Enum.KeyCode.Q
 local YAW_RIGHT_KEY = Enum.KeyCode.E
 local RESTART_KEY = Enum.KeyCode.R
+local VIEW_TOGGLE_KEY = Enum.KeyCode.V
 
 local InputReader = {}
 InputReader.__index = InputReader
@@ -30,6 +31,7 @@ export type InputReader = typeof(setmetatable(
         throttleSetting: number,
         pendingScrollNotches: number,
         restartRequested: boolean,
+        viewToggleRequested: boolean,
         airbrakeKeyHeld: boolean,
         boostKeyHeld: boolean,
         flightKeys: KeyboardStick.KeyStates,
@@ -62,13 +64,19 @@ function InputReader.new(): InputReader
         throttleSetting = INITIAL_THROTTLE,
         pendingScrollNotches = 0,
         restartRequested = false,
+        viewToggleRequested = false,
         airbrakeKeyHeld = false,
         boostKeyHeld = false,
         flightKeys = readFlightKeys(),
     }, InputReader)
     UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessedEvent: boolean)
-        if not gameProcessedEvent and input.KeyCode == RESTART_KEY then
+        if gameProcessedEvent then
+            return
+        end
+        if input.KeyCode == RESTART_KEY then
             self.restartRequested = true
+        elseif input.KeyCode == VIEW_TOGGLE_KEY then
+            self.viewToggleRequested = true
         end
     end)
     UserInputService.InputChanged:Connect(function(input: InputObject, gameProcessedEvent: boolean)
@@ -128,6 +136,12 @@ end
 function InputReader.consumeRestart(self: InputReader): boolean
     local requested = self.restartRequested
     self.restartRequested = false
+    return requested
+end
+
+function InputReader.consumeViewToggle(self: InputReader): boolean
+    local requested = self.viewToggleRequested
+    self.viewToggleRequested = false
     return requested
 end
 
