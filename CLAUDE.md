@@ -58,3 +58,12 @@ Run all of these and read the output before saying a task is complete:
 - Every milestone ends with a playtest checklist: what to fly, what to look for and what "right" feels like, so the owner can judge it in Studio.
 - The owner is an experienced programmer who is new to Roblox and Luau. Explanations of Roblox patterns go in the conversation, not in code.
 - Ask when a choice changes what gets built. Make and state small calls yourself.
+
+## Running under herdr
+
+The owner runs agents for this repo in herdr (a terminal multiplexer for coding agents). When a session is inside a herdr pane, `hc` is available for coordinating other agents. Run `hc --skill` once for the full manual.
+
+- Parallel work goes through `hc`, one helper per independent task: `hc run --json --cwd <repo or worktree> -- claude` starts a helper as a sub-agent of this session, `hc send <address> "<task>"` gives it work, `hc wait <address>` waits until it is idle or blocked, and `hc read <address> --lines 50` reads its output.
+- Helpers that edit code at the same time each get their own git worktree so they don't overwrite each other's files.
+- Every helper follows these project rules. Include "Follow CLAUDE.md" in every task sent to a helper, and verify a helper's work with the checks under "Verification before claiming done" before reporting it as done.
+- Don't start helpers for work that has to happen in order, such as consecutive plan tasks that depend on each other.
