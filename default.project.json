@@ -16,6 +16,117 @@
                 "$path": "assets/maps/Canyon.rbxm"
             }
         },
+        "Lighting": {
+            "$className": "Lighting",
+            "$properties": {
+                "Technology": "Future",
+                "LightingStyle": "Realistic",
+                "PrioritizeLightingQuality": true,
+                "GlobalShadows": false,
+                "Brightness": 1,
+                "ExposureCompensation": 0,
+                "EnvironmentDiffuseScale": 0,
+                "EnvironmentSpecularScale": 0,
+                "Ambient": [
+                    0.501961,
+                    0.501961,
+                    0.501961
+                ],
+                "OutdoorAmbient": [
+                    0.501961,
+                    0.501961,
+                    0.501961
+                ],
+                "ColorShift_Top": [
+                    0,
+                    0,
+                    0
+                ],
+                "ColorShift_Bottom": [
+                    0,
+                    0,
+                    0
+                ],
+                "ShadowSoftness": 0.5,
+                "TimeOfDay": "14:00:00",
+                "GeographicLatitude": 41.7333,
+                "FogColor": [
+                    0.74902,
+                    0.74902,
+                    0.74902
+                ],
+                "FogStart": 0,
+                "FogEnd": 100000
+            },
+            "Sky": {
+                "$className": "Sky",
+                "$properties": {
+                    "SkyboxBk": "rbxassetid://600830446",
+                    "SkyboxDn": "rbxassetid://600831635",
+                    "SkyboxFt": "rbxassetid://600832720",
+                    "SkyboxLf": "rbxassetid://600886090",
+                    "SkyboxRt": "rbxassetid://600833862",
+                    "SkyboxUp": "rbxassetid://600835177",
+                    "CelestialBodiesShown": false,
+                    "StarCount": 3000,
+                    "SunAngularSize": 21,
+                    "MoonAngularSize": 11
+                }
+            },
+            "Atmosphere": {
+                "$className": "Atmosphere",
+                "$properties": {
+                    "Density": 0.22,
+                    "Offset": 0.25,
+                    "Color": [
+                        0.780392,
+                        0.666667,
+                        0.419608
+                    ],
+                    "Decay": [
+                        0.360784,
+                        0.235294,
+                        0.054902
+                    ],
+                    "Glare": 0,
+                    "Haze": 0
+                }
+            },
+            "SunRays": {
+                "$className": "SunRaysEffect",
+                "$properties": {
+                    "Intensity": 0.204,
+                    "Spread": 1
+                }
+            },
+            "ColorCorrection": {
+                "$className": "ColorCorrectionEffect",
+                "$properties": {
+                    "TintColor": [
+                        1.0,
+                        0.992157,
+                        0.933333
+                    ],
+                    "Brightness": 0.1,
+                    "Saturation": 0.1,
+                    "Contrast": 0.2
+                }
+            },
+            "Bloom": {
+                "$className": "BloomEffect",
+                "$properties": {
+                    "Intensity": 1,
+                    "Size": 2,
+                    "Threshold": 0.8
+                }
+            },
+            "Blur": {
+                "$className": "BlurEffect",
+                "$properties": {
+                    "Size": 3
+                }
+            }
+        },
         "StarterPlayer": {
             "$className": "StarterPlayer",
             "$properties": {
