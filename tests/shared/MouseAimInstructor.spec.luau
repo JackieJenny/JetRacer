@@ -261,6 +261,16 @@ TestKit.test("aim more to the side than below still rolls toward it and pulls", 
     TestKit.expectTrue(inputs.roll > 0, "rolls right so the canopy faces the aim")
 end)
 
+local JUST_INSIDE_PUSH_BAND_CLOCK_RAD = math.rad(180 - 35)
+local JUST_OUTSIDE_PUSH_BAND_CLOCK_RAD = math.rad(180 - 45)
+
+TestKit.test("the push band reaches 40 degrees either side of straight below the nose", function()
+    local inside = computeAt(aimAroundNose(DIVE_AIM_OFFSET_RAD, JUST_INSIDE_PUSH_BAND_CLOCK_RAD))
+    TestKit.expectTrue(inside.roll < 0, "35 degrees off straight down rolls the belly toward the aim")
+    local outside = computeAt(aimAroundNose(DIVE_AIM_OFFSET_RAD, JUST_OUTSIDE_PUSH_BAND_CLOCK_RAD))
+    TestKit.expectTrue(outside.roll > 0, "45 degrees off straight down rolls the canopy toward the aim")
+end)
+
 TestKit.test("closed loop dives onto an aim 30 degrees below level without rolling inverted", function()
     local aim = aimAboveNose(-CLOSED_LOOP_DIVE_OFFSET_RAD)
     local state = cruiseState()
