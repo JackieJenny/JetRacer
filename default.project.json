@@ -48,8 +48,8 @@
                     0
                 ],
                 "ShadowSoftness": 0.5,
-                "TimeOfDay": "14:00:00",
-                "GeographicLatitude": 41.7333,
+                "TimeOfDay": "12:00:00",
+                "GeographicLatitude": -54.5,
                 "FogColor": [
                     0.74902,
                     0.74902,
@@ -67,7 +67,7 @@
                     "SkyboxLf": "rbxassetid://600886090",
                     "SkyboxRt": "rbxassetid://600833862",
                     "SkyboxUp": "rbxassetid://600835177",
-                    "CelestialBodiesShown": false,
+                    "CelestialBodiesShown": true,
                     "StarCount": 3000,
                     "SunAngularSize": 21,
                     "MoonAngularSize": 11
