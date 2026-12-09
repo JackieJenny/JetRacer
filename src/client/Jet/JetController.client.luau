@@ -283,7 +283,7 @@ local function simulateFrame(frameSeconds: number)
 end
 
 local function onInputStep(frameSeconds: number)
-    input:update(frameSeconds)
+    input:update(frameSeconds, workspace.CurrentCamera.CFrame.UpVector)
 end
 
 local function respawnUnderCover(fadeInSeconds: number, warmUpSeconds: number, message: string)

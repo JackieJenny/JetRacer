@@ -39,6 +39,25 @@ function AimOrientation.rotateByMouse(
     return Quat.normalize(Quat.multiply(Quat.multiply(aim, yawAboutLocalUp), pitchAboutLocalRight))
 end
 
+function AimOrientation.rotateByMouseInView(
+    aim: Quat.Quat,
+    deltaRightPixels: number,
+    deltaDownPixels: number,
+    radiansPerPixel: number,
+    viewUp: Vec3.Vec3
+): Quat.Quat
+    local viewUpLocal = Quat.inverseRotate(aim, viewUp)
+    local viewRollRadians = math.atan2(-viewUpLocal.x, viewUpLocal.y)
+    local cosRoll = math.cos(viewRollRadians)
+    local sinRoll = math.sin(viewRollRadians)
+    return AimOrientation.rotateByMouse(
+        aim,
+        deltaRightPixels * cosRoll + deltaDownPixels * sinRoll,
+        deltaDownPixels * cosRoll - deltaRightPixels * sinRoll,
+        radiansPerPixel
+    )
+end
+
 local function relevelAuthority(worldUpAcrossAimLength: number): number
     local linearAuthority = math.clamp(worldUpAcrossAimLength / RELEVEL_FULL_AUTHORITY_COS_PITCH, 0, 1)
     return linearAuthority * linearAuthority

@@ -94,11 +94,16 @@ function InputReader.reset(self: InputReader, aimDirection: Vec3.Vec3)
     self.restartRequested = false
 end
 
-function InputReader.update(self: InputReader, frameSeconds: number)
+function InputReader.update(self: InputReader, frameSeconds: number, viewUp: Vector3)
     UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
     local mouseDelta = UserInputService:GetMouseDelta()
-    local rotatedAim =
-        AimOrientation.rotateByMouse(self.aim, mouseDelta.X, mouseDelta.Y, MOUSE_SENSITIVITY_RAD_PER_PIXEL)
+    local rotatedAim = AimOrientation.rotateByMouseInView(
+        self.aim,
+        mouseDelta.X,
+        mouseDelta.Y,
+        MOUSE_SENSITIVITY_RAD_PER_PIXEL,
+        Vec3.new(viewUp.X, viewUp.Y, viewUp.Z)
+    )
     self.aim = AimOrientation.relevel(rotatedAim, frameSeconds)
 
     self.airbrakeKeyHeld = isKeyHeld(AIRBRAKE_KEY)

@@ -54,6 +54,7 @@ Owner first picked C. After playtesting, the mouse control felt broken, and the 
 - The camera sits at the pilot's eye: above the fuselage top and forward of the wing. Its position moves with the jet's pose.
 - Its orientation is the mouse aim orientation, unsmoothed, as in the chase camera. The cockpit frame swings around the view as the jet catches up with the aim.
 - It rolls with the jet (owner request, 2026-12-10). It looks along the aim direction, with its up taken from the jet's up, so the horizon tilts as the jet rolls. When the aim points within about 2.6° of the jet's up or down axis, the camera falls back to the aim's own roll, because the jet's up gives no roll there.
+- Mouse movement is read in the camera's frame (owner request, 2026-12-10). Each mouse delta is turned by the camera's roll relative to the aim before it rotates the aim, so moving the mouse right always moves the aim right on screen. Chase view doesn't roll, so it is unchanged. Input uses the camera's up from the previous frame.
 - The eye position is a named constant.
 
 ### Cockpit geometry (owner picked 1)
@@ -69,7 +70,7 @@ The HUD, the aim reticle and nose marker (projected through whichever camera is 
 
 ## Tests
 
-None. The camera is glue between the aim and the jet pose, so the playtest checks it.
+Only the mouse-in-view maths (`AimOrientation.rotateByMouseInView`): unrolled view matches plain mouse rotation, the signs in a view rolled 90° right, and the fallback when the view's up lies along the aim. The camera itself is glue, checked in the playtest.
 
 ## Left to the builder
 

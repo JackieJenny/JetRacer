@@ -208,3 +208,46 @@ TestKit.test("aim stays a unit rotation after many mouse sweeps", function()
     end
     TestKit.expectNear(math.sqrt(aim.w * aim.w + aim.x * aim.x + aim.y * aim.y + aim.z * aim.z), 1, 1e-12)
 end)
+
+local MOUSE_STEP_PIXELS = 10
+local VIEW_ROLLED_RIGHT_UP = Vec3.new(1, 0, 0)
+
+TestKit.test("mouse in an unrolled view moves the aim exactly as plain mouse rotation does", function()
+    local aim = AimOrientation.fromDirection(directionFromYawPitch(math.rad(20), math.rad(10)))
+    local plain = AimOrientation.rotateByMouse(aim, 7, -4, SENSITIVITY_RAD_PER_PIXEL)
+    local inView = AimOrientation.rotateByMouseInView(aim, 7, -4, SENSITIVITY_RAD_PER_PIXEL, Quat.up(aim))
+    expectVec3Near(Quat.forward(inView), Quat.forward(plain), 1e-12)
+end)
+
+TestKit.test("mouse right in a view rolled right pitches a level aim down", function()
+    local aim = AimOrientation.fromDirection(WORLD_FORWARD)
+    local rotated = AimOrientation.rotateByMouseInView(
+        aim,
+        MOUSE_STEP_PIXELS,
+        0,
+        SENSITIVITY_RAD_PER_PIXEL,
+        VIEW_ROLLED_RIGHT_UP
+    )
+    local stepRadians = MOUSE_STEP_PIXELS * SENSITIVITY_RAD_PER_PIXEL
+    expectVec3Near(Quat.forward(rotated), directionFromYawPitch(0, -stepRadians), 1e-12)
+end)
+
+TestKit.test("mouse up in a view rolled right turns a level aim toward world right", function()
+    local aim = AimOrientation.fromDirection(WORLD_FORWARD)
+    local rotated = AimOrientation.rotateByMouseInView(
+        aim,
+        0,
+        -MOUSE_STEP_PIXELS,
+        SENSITIVITY_RAD_PER_PIXEL,
+        VIEW_ROLLED_RIGHT_UP
+    )
+    local stepRadians = MOUSE_STEP_PIXELS * SENSITIVITY_RAD_PER_PIXEL
+    expectVec3Near(Quat.forward(rotated), directionFromYawPitch(-stepRadians, 0), 1e-12)
+end)
+
+TestKit.test("mouse in a view whose up lies along the aim falls back to plain mouse rotation", function()
+    local aim = AimOrientation.fromDirection(WORLD_FORWARD)
+    local plain = AimOrientation.rotateByMouse(aim, 7, -4, SENSITIVITY_RAD_PER_PIXEL)
+    local inView = AimOrientation.rotateByMouseInView(aim, 7, -4, SENSITIVITY_RAD_PER_PIXEL, WORLD_FORWARD)
+    expectVec3Near(Quat.forward(inView), Quat.forward(plain), 1e-12)
+end)
