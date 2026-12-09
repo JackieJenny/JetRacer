@@ -2,6 +2,12 @@
     "name": "RobloxJetGame",
     "tree": {
         "$className": "DataModel",
+        "ReplicatedFirst": {
+            "$className": "ReplicatedFirst",
+            "First": {
+                "$path": "src/first"
+            }
+        },
         "ReplicatedStorage": {
             "Shared": {
                 "$path": "src/shared"
