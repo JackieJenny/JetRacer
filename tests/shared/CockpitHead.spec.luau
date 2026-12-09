@@ -78,6 +78,38 @@ TestKit.test("aim straight up in the body frame gives zero yaw", function()
     expectAngles(angles, 0, AIM_FRACTION * 90)
 end)
 
+local OVER_THE_TOP_YAW_TOLERANCE_RADIANS = 1e-4
+local ROUNDING_SIDESLIP = 1e-6
+
+local function overTheTopAim(degreesAboveNose: number, sideslip: number): Vec3.Vec3
+    local pitchRadians = math.rad(degreesAboveNose)
+    return Vec3.new(sideslip, math.sin(pitchRadians), -math.cos(pitchRadians))
+end
+
+TestKit.test("aim past straight up keeps the head looking up whatever the rounding", function()
+    for _, degreesAboveNose in { 91, 120, -120 } do
+        for _, sideslip in { ROUNDING_SIDESLIP, -ROUNDING_SIDESLIP } do
+            local aim = overTheTopAim(degreesAboveNose, sideslip)
+            local angles = CockpitHead.targetAngles(LEVEL_JET, aim, CockpitHead.TUNING)
+            TestKit.expectNear(angles.yawRadians, 0, OVER_THE_TOP_YAW_TOLERANCE_RADIANS)
+        end
+    end
+    local ninetyOneUp =
+        CockpitHead.targetAngles(LEVEL_JET, overTheTopAim(91, ROUNDING_SIDESLIP), CockpitHead.TUNING)
+    TestKit.expectNear(
+        ninetyOneUp.pitchRadians,
+        math.rad(AIM_FRACTION * 89),
+        OVER_THE_TOP_YAW_TOLERANCE_RADIANS
+    )
+    local hundredTwentyDown =
+        CockpitHead.targetAngles(LEVEL_JET, overTheTopAim(-120, ROUNDING_SIDESLIP), CockpitHead.TUNING)
+    TestKit.expectNear(hundredTwentyDown.pitchRadians, math.rad(-30), OVER_THE_TOP_YAW_TOLERANCE_RADIANS)
+end)
+
+TestKit.test("aim behind and a little above still turns the head over the shoulder", function()
+    expectAngles(targetFor(150, 30), 100, AIM_FRACTION * 30)
+end)
+
 TestKit.test("first step starts at the target", function()
     local target = targetFor(30, 10)
     local state = CockpitHead.step(nil, target, 1 / 60)

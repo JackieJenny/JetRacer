@@ -5,7 +5,7 @@ local Vec3 = require("../Math/Vec3")
 
 local BODY_UP_AXIS = Vec3.new(0, 1, 0)
 local BODY_RIGHT_AXIS = Vec3.new(1, 0, 0)
-local VERTICAL_AIM_HORIZONTAL_LENGTH_EPSILON = 1e-9
+local NEAR_VERTICAL_YAW_FADE_HORIZONTAL_LENGTH = math.sin(math.rad(10))
 local FOLLOW_ANGULAR_FREQUENCY_RAD_PER_SEC = 8
 
 export type HeadAngles = { yawRadians: number, pitchRadians: number }
@@ -32,13 +32,20 @@ CockpitHead.TUNING = {
     maxPitchUpRadians = math.rad(70),
 } :: HeadTuning
 
+local function yawRadiansTowards(bodyDirection: Vec3.Vec3, horizontalLength: number): number
+    local steeperThanWide = math.abs(bodyDirection.y) > horizontalLength
+    local forwardComponent = if steeperThanWide then math.abs(bodyDirection.z) else -bodyDirection.z
+    local nearVerticalFade = math.clamp(horizontalLength / NEAR_VERTICAL_YAW_FADE_HORIZONTAL_LENGTH, 0, 1)
+    return math.atan2(-bodyDirection.x, forwardComponent) * nearVerticalFade
+end
+
 local function bodyAimAngles(jetOrientation: Quat.Quat, aimDirection: Vec3.Vec3): HeadAngles
     local bodyDirection = Quat.inverseRotate(jetOrientation, aimDirection)
     local horizontalLength = math.sqrt(bodyDirection.x * bodyDirection.x + bodyDirection.z * bodyDirection.z)
-    local yawRadians = if horizontalLength < VERTICAL_AIM_HORIZONTAL_LENGTH_EPSILON
-        then 0
-        else math.atan2(-bodyDirection.x, -bodyDirection.z)
-    return { yawRadians = yawRadians, pitchRadians = math.atan2(bodyDirection.y, horizontalLength) }
+    return {
+        yawRadians = yawRadiansTowards(bodyDirection, horizontalLength),
+        pitchRadians = math.atan2(bodyDirection.y, horizontalLength),
+    }
 end
 
 function CockpitHead.targetAngles(
