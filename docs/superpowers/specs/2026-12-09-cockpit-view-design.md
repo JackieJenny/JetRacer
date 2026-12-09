@@ -53,6 +53,7 @@ Owner first picked C. After playtesting, the mouse control felt broken, and the 
 
 - The camera sits at the pilot's eye: above the fuselage top and forward of the wing. Its position moves with the jet's pose.
 - Its orientation is the mouse aim orientation, unsmoothed, as in the chase camera. The cockpit frame swings around the view as the jet catches up with the aim.
+- It rolls with the jet (owner request, 2026-12-10). It looks along the aim direction, with its up taken from the jet's up, so the horizon tilts as the jet rolls. When the aim points within about 2.6° of the jet's up or down axis, the camera falls back to the aim's own roll, because the jet's up gives no roll there.
 - The eye position is a named constant.
 
 ### Cockpit geometry (owner picked 1)
@@ -78,7 +79,7 @@ Exact eye position, part sizes and colours, module names, and how the controller
 
 1. Press V in flight: the view moves to the seat and back without a jump in steering.
 2. Level flight: the nose and canopy frame are visible; the horizon is level.
-3. Roll: the cockpit frame rolls around the view, as the jet does in chase view.
+3. Roll: the view rolls with the jet; the horizon tilts and the cockpit frame stays level on screen.
 4. Hard turn with the mouse: the view follows the mouse exactly as in chase view, and the cockpit frame swings around it.
 5. Crash and R: the view stays in cockpit mode after the reset.
 6. Chase view: the canopy shows on the jet and nothing else changed.
