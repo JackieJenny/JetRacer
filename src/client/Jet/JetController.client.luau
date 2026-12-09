@@ -22,6 +22,7 @@ local Vec3 = require(Shared.Math.Vec3)
 
 local Client = script.Parent.Parent
 local ChaseCamera = require(Client.Camera.ChaseCamera)
+local SpeedEffects = require(Client.Camera.SpeedEffects)
 local Collision = require(script.Parent.Collision)
 local Hud = require(Client.UI.Hud)
 local InputReader = require(Client.Input.InputReader)
@@ -105,6 +106,7 @@ local jet = JetModel.new()
 local input = InputReader.new()
 local collisionIgnore: { Instance } = { jet.model }
 local chaseCamera = ChaseCamera.new(workspace.CurrentCamera)
+local speedEffects = SpeedEffects.new(workspace.CurrentCamera)
 local hud = Hud.new(playerGui, collisionIgnore, F16.airframe)
 local proximitySensor = ProximitySensor.new(collisionIgnore, F16.airframe.proximityRangeMeters)
 
@@ -114,6 +116,7 @@ local currentState: Types.FlightState
 local stepStartState: Types.FlightState
 local crashSecondsRemaining: number? = nil
 local latestTelemetry: Types.Telemetry? = nil
+local alongTrackAccelerationMetersPerSecondSquared = 0
 local latestProximity: ProximitySensor.ProximityReading
 local secondsSinceProximitySample = 0
 local function noManualAxes(): KeyboardStick.HeldAxes
@@ -145,9 +148,11 @@ local function respawn()
     previousState = currentState
     crashSecondsRemaining = nil
     latestTelemetry = nil
+    alongTrackAccelerationMetersPerSecondSquared = 0
     hud:resetAirframeDisplay()
     input:reset(Quat.forward(AIR_START_HEADING))
     chaseCamera:reset()
+    speedEffects:reset()
     jet:setCrashed(false)
     jet:setPose(currentState)
     secondsSinceProximitySample = 0
@@ -177,11 +182,19 @@ local function crash(stateBeforeHit: Types.FlightState, contactPositionMeters: V
     previousState = frozenState
     currentState = frozenState
     crashSecondsRemaining = CRASH_DISPLAY_SECONDS
+    alongTrackAccelerationMetersPerSecondSquared = 0
     keyboardMix = KeyboardStick.initial()
     manualAxes = noManualAxes()
     jet:setCrashed(true)
     jet:setPose(frozenState)
     spawnExplosion(contactPositionMeters)
+end
+
+local function stepAcceleration(previousTelemetry: Types.Telemetry?, telemetry: Types.Telemetry): number
+    if previousTelemetry == nil then
+        return 0
+    end
+    return (telemetry.airspeed - previousTelemetry.airspeed) / Simulator.TIMESTEP
 end
 
 local function onStep(result: Types.StepResult): boolean
@@ -197,6 +210,7 @@ local function onStep(result: Types.StepResult): boolean
         crash(result.state, result.state.position)
         return false
     end
+    alongTrackAccelerationMetersPerSecondSquared = stepAcceleration(latestTelemetry, result.telemetry)
     previousState = stepStartState
     stepStartState = result.state
     latestTelemetry = result.telemetry
@@ -267,8 +281,23 @@ local function onFlightStep(frameSeconds: number)
 end
 
 local function onCameraStep(frameSeconds: number)
-    local mach = if latestTelemetry then latestTelemetry.mach else 0
-    chaseCamera:update(jet.model:GetPivot().Position, input:aimOrientation(), mach, frameSeconds)
+    local telemetry = latestTelemetry
+    local mach = if telemetry then telemetry.mach else 0
+    local airspeedMetersPerSecond = if telemetry then telemetry.airspeed else 0
+    local crashed = crashSecondsRemaining ~= nil
+    local jetPivot = jet.model:GetPivot()
+    speedEffects:update({
+        airspeedMetersPerSecond = airspeedMetersPerSecond,
+        proximityDistanceMeters = latestProximity.distanceMeters,
+        crashed = crashed,
+    }, frameSeconds)
+    chaseCamera:update(
+        jetPivot.Position,
+        input:aimOrientation(),
+        mach,
+        alongTrackAccelerationMetersPerSecondSquared,
+        frameSeconds
+    )
 end
 
 local function onHudStep(frameSeconds: number)
