@@ -1,6 +1,9 @@
 --!strict
+local ContentProvider = game:GetService("ContentProvider")
+local Lighting = game:GetService("Lighting")
 local PhysicsService = game:GetService("PhysicsService")
 local Players = game:GetService("Players")
+local ReplicatedFirst = game:GetService("ReplicatedFirst")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
@@ -20,6 +23,8 @@ local Types = require(Shared.Types)
 local Units = require(Shared.Units)
 local Vec3 = require(Shared.Math.Vec3)
 
+local LoadingCover = require(ReplicatedFirst:WaitForChild("First"):WaitForChild("LoadingCover"))
+
 local Client = script.Parent.Parent
 local ChaseCamera = require(Client.Camera.ChaseCamera)
 local SpeedEffects = require(Client.Camera.SpeedEffects)
@@ -36,6 +41,12 @@ local EXPLOSION_BLAST_RADIUS_STUDS = 20
 local MARKER_PROJECTION_DISTANCE_STUDS = Units.metersToStuds(2000)
 local PROXIMITY_SAMPLES_PER_SECOND = 30
 local PROXIMITY_SAMPLE_INTERVAL_SECONDS = 1 / PROXIMITY_SAMPLES_PER_SECOND
+
+local JOIN_WARM_UP_SECONDS = 3
+local RESET_WARM_UP_SECONDS = 1
+local COVER_FADE_IN_SECONDS = 0.25
+local COVER_FADE_OUT_SECONDS = 0.5
+local RESET_COVER_MESSAGE = ""
 
 local WORLD_UP = Vec3.new(0, 1, 0)
 local WORLD_WAIT_WARNING_SECONDS = 10
@@ -99,7 +110,8 @@ local function readAirStart(map: Instance): (Vec3.Vec3, Quat.Quat)
 end
 
 waitForCollisionGroup()
-local AIR_START_POSITION_METERS, AIR_START_HEADING = readAirStart(waitForMap())
+local map = waitForMap()
+local AIR_START_POSITION_METERS, AIR_START_HEADING = readAirStart(map)
 
 local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui") :: PlayerGui
 local jet = JetModel.new()
@@ -125,6 +137,9 @@ end
 
 local keyboardMix = KeyboardStick.initial()
 local manualAxes = noManualAxes()
+
+type CoverState = "holding" | "revealing" | "open"
+local coverState: CoverState = "holding"
 
 local function sampleProximity()
     latestProximity = proximitySensor:sample(currentState.position, currentState.orientation)
@@ -262,9 +277,31 @@ local function onInputStep(frameSeconds: number)
     input:update(frameSeconds)
 end
 
+local function respawnUnderCover(fadeInSeconds: number, warmUpSeconds: number, message: string)
+    coverState = "holding"
+    LoadingCover.fadeIn(fadeInSeconds, message)
+    respawn()
+    task.wait(warmUpSeconds)
+    input:reset(Quat.forward(AIR_START_HEADING))
+    coverState = "revealing"
+    LoadingCover.fadeOut(COVER_FADE_OUT_SECONDS)
+    coverState = "open"
+end
+
+local function startResetCover()
+    if coverState ~= "open" then
+        return
+    end
+    coverState = "holding"
+    task.spawn(respawnUnderCover, COVER_FADE_IN_SECONDS, RESET_WARM_UP_SECONDS, RESET_COVER_MESSAGE)
+end
+
 local function onFlightStep(frameSeconds: number)
-    if input:consumeRestart() then
-        respawn()
+    if coverState == "holding" then
+        return
+    end
+    if coverState == "open" and input:consumeRestart() then
+        startResetCover()
         return
     end
     local remaining = crashSecondsRemaining
@@ -272,7 +309,7 @@ local function onFlightStep(frameSeconds: number)
         local stillRemaining = remaining - frameSeconds
         crashSecondsRemaining = stillRemaining
         if stillRemaining <= 0 then
-            respawn()
+            startResetCover()
         end
         return
     end
@@ -326,8 +363,10 @@ local function onHudStep(frameSeconds: number)
     end
 end
 
+ContentProvider:PreloadAsync({ Lighting, map })
 respawn()
 RunService:BindToRenderStep(INPUT_RENDER_STEP, INPUT_RENDER_PRIORITY, onInputStep)
 RunService:BindToRenderStep(FLIGHT_RENDER_STEP, FLIGHT_RENDER_PRIORITY, onFlightStep)
 RunService:BindToRenderStep(CAMERA_RENDER_STEP, CAMERA_RENDER_PRIORITY, onCameraStep)
 RunService:BindToRenderStep(HUD_RENDER_STEP, HUD_RENDER_PRIORITY, onHudStep)
+respawnUnderCover(0, JOIN_WARM_UP_SECONDS, LoadingCover.JOIN_MESSAGE)

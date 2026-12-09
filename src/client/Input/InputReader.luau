@@ -83,6 +83,7 @@ function InputReader.reset(self: InputReader, aimDirection: Vec3.Vec3)
     self.aim = AimOrientation.fromDirection(aimDirection)
     self.throttleSetting = INITIAL_THROTTLE
     self.pendingScrollNotches = 0
+    self.restartRequested = false
 end
 
 function InputReader.update(self: InputReader, frameSeconds: number)
