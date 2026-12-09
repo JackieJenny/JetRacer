@@ -69,7 +69,7 @@
                     "SkyboxUp": "rbxassetid://600835177",
                     "CelestialBodiesShown": true,
                     "StarCount": 3000,
-                    "SunAngularSize": 21,
+                    "SunAngularSize": 10,
                     "MoonAngularSize": 11
                 }
             },
