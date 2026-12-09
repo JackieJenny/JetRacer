@@ -12,8 +12,8 @@
             "$properties": {
                 "StreamingEnabled": false
             },
-            "$attributes": {
-                "SelectedMap": "Canyon"
+            "Map": {
+                "$path": "assets/maps/Canyon.rbxm"
             }
         },
         "StarterPlayer": {
