@@ -4,7 +4,6 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local CriticalDamping = require(Shared.Control.CriticalDamping)
 local Quat = require(Shared.Math.Quat)
-local SpeedFeel = require(Shared.Camera.SpeedFeel)
 local Vec3 = require(Shared.Math.Vec3)
 local WorldSpace = require(script.Parent.Parent.Jet.WorldSpace)
 
@@ -17,22 +16,15 @@ ChaseCamera.__index = ChaseCamera
 
 type OffsetFollow = { offsetStuds: Vec3.Vec3, velocityStudsPerSecond: Vec3.Vec3 }
 
-export type ChaseCamera = typeof(setmetatable(
-    {} :: { camera: Camera, follow: OffsetFollow?, kick: SpeedFeel.KickState },
-    ChaseCamera
-))
+export type ChaseCamera = typeof(setmetatable({} :: { camera: Camera, follow: OffsetFollow? }, ChaseCamera))
 
 function ChaseCamera.new(camera: Camera): ChaseCamera
     camera.CameraType = Enum.CameraType.Scriptable
-    return setmetatable(
-        { camera = camera, follow = nil :: OffsetFollow?, kick = SpeedFeel.initialKick() },
-        ChaseCamera
-    )
+    return setmetatable({ camera = camera, follow = nil :: OffsetFollow? }, ChaseCamera)
 end
 
 function ChaseCamera.reset(self: ChaseCamera)
     self.follow = nil
-    self.kick = SpeedFeel.initialKick()
 end
 
 local function toVec3(vector: Vector3): Vec3.Vec3
@@ -65,8 +57,6 @@ function ChaseCamera.update(
     self: ChaseCamera,
     jetPositionStuds: Vector3,
     aim: Quat.Quat,
-    mach: number,
-    accelerationMetersPerSecondSquared: number,
     frameSeconds: number
 )
     local aimRotation = WorldSpace.rotationCFrame(aim)
@@ -76,16 +66,6 @@ function ChaseCamera.update(
     self.follow = follow
     self.camera.CameraType = Enum.CameraType.Scriptable
     self.camera.CFrame = CFrame.new(jetPositionStuds + toVector3(follow.offsetStuds)) * aimRotation
-    self.kick = SpeedFeel.stepKick(self.kick, accelerationMetersPerSecondSquared, frameSeconds)
-    self.camera.FieldOfView = SpeedFeel.fieldOfViewDegrees(mach, self.kick.kickDegrees)
-end
-
-function ChaseCamera.viewportPoint(self: ChaseCamera, worldPositionStuds: Vector3): Vector2?
-    local viewportPosition = self.camera:WorldToViewportPoint(worldPositionStuds)
-    if viewportPosition.Z <= 0 then
-        return nil
-    end
-    return Vector2.new(viewportPosition.X, viewportPosition.Y)
 end
 
 return ChaseCamera

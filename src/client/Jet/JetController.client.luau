@@ -28,6 +28,8 @@ local LoadingCover = require(ReplicatedFirst:WaitForChild("First"):WaitForChild(
 local Client = script.Parent.Parent
 local ChaseCamera = require(Client.Camera.ChaseCamera)
 local SpeedEffects = require(Client.Camera.SpeedEffects)
+local SpeedFieldOfView = require(Client.Camera.SpeedFieldOfView)
+local Viewport = require(Client.Camera.Viewport)
 local Collision = require(script.Parent.Collision)
 local Hud = require(Client.UI.Hud)
 local InputReader = require(Client.Input.InputReader)
@@ -119,6 +121,7 @@ local input = InputReader.new()
 local collisionIgnore: { Instance } = { jet.model }
 local chaseCamera = ChaseCamera.new(workspace.CurrentCamera)
 local speedEffects = SpeedEffects.new(workspace.CurrentCamera)
+local speedFieldOfView = SpeedFieldOfView.new(workspace.CurrentCamera)
 local hud = Hud.new(playerGui, collisionIgnore, F16.airframe)
 local proximitySensor = ProximitySensor.new(collisionIgnore, F16.airframe.proximityRangeMeters)
 
@@ -167,6 +170,7 @@ local function respawn()
     hud:resetAirframeDisplay()
     input:reset(Quat.forward(AIR_START_HEADING))
     chaseCamera:reset()
+    speedFieldOfView:reset()
     speedEffects:reset()
     jet:setCrashed(false)
     jet:setPose(currentState)
@@ -328,13 +332,8 @@ local function onCameraStep(frameSeconds: number)
         proximityDistanceMeters = latestProximity.distanceMeters,
         crashed = crashed,
     }, frameSeconds)
-    chaseCamera:update(
-        jetPivot.Position,
-        input:aimOrientation(),
-        mach,
-        alongTrackAccelerationMetersPerSecondSquared,
-        frameSeconds
-    )
+    chaseCamera:update(jetPivot.Position, input:aimOrientation(), frameSeconds)
+    speedFieldOfView:update(mach, alongTrackAccelerationMetersPerSecondSquared, frameSeconds)
 end
 
 local function onHudStep(frameSeconds: number)
@@ -357,8 +356,8 @@ local function onHudStep(frameSeconds: number)
             latestProximity,
             frameSeconds,
             jetPivot.Position,
-            chaseCamera:viewportPoint(aimPointStuds),
-            chaseCamera:viewportPoint(nosePointStuds)
+            Viewport.point(workspace.CurrentCamera, aimPointStuds),
+            Viewport.point(workspace.CurrentCamera, nosePointStuds)
         )
     end
 end
