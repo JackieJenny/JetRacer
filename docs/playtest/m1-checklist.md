@@ -4,7 +4,7 @@ You fly it and judge the feel. Only the flight-model and airframe-damage numbers
 
 Decisions made during the build, including where they differ from the spec or plan text, are recorded in [docs/decisions/m1-rulings.md](../decisions/m1-rulings.md).
 
-Controls: mouse = aim (the jet flies toward the reticle). Holding any of W/S/A/D/Q/E flies the jet directly (manual) and frees the mouse to look around: W/S = pitch nose down/up, A/D = roll left/right, Q/E = yaw left/right. Left Shift/Left Ctrl = throttle up/down, Space = hold for the airbrake (more drag, and the G/AoA caps rise to 20 G / 35°), R = respawn.
+Controls: mouse = aim (the jet flies toward the reticle). Holding any of W/S/A/D/Q/E flies the jet directly (manual) and frees the mouse to look around: W/S = pitch nose down/up, A/D = roll left/right, Q/E = yaw left/right. Left Shift = hold to accelerate (full afterburner), Space = hold to brake (throttle to idle plus the airbrake: more drag, and the G/AoA caps rise to 20 G / 35°); with neither held the throttle returns to cruise, R = respawn.
 
 Spawn: (0, 400, 6000) m, heading -Z, 250 m/s (900 km/h), throttle 0.9, level.
 
@@ -42,7 +42,7 @@ Reference numbers come from the offline envelope tests. Treat them as targets, n
 - **Right:** a deliberate bank-then-pull, with the nose settling on the reticle without overshoot.
 
 ### 1.3 Hard turn at military power
-- **Do:** throttle at or below the AB line (scroll wheel, bar below the detent). Swing the mouse far to one side and hold it there for 10 s without Space.
+- **Do:** no throttle keys held (cruise: full military power, bar at the detent). Swing the mouse far to one side and hold it there for 10 s without Space.
 - **Look for:** speed must drop below about 720 km/h over a 10 s max pull (the envelope test). Since the M1.8 handling change, G holds near the **12 G** cap (test bound 12.5, always below the 15 G damage onset) and AoA stays below about 28 degrees. A held 180° turn now takes about 7 s at both 540 and 900 km/h (was about 9 s).
 - **Right:** energy is expensive. You feel the jet slowing as you turn, and G holds at the cap instead of oscillating.
 
@@ -114,7 +114,7 @@ Surfaces count from 10 rays, 50 m long, sampled 30 times a second: straight down
   - On release the jet turns back toward where the camera is looking. After a long manoeuvre on keys this turn can be hard: note whether it feels too sharp.
   - The HUD shows `MANUAL` followed by the held axes, for example `MANUAL ROLL` or `MANUAL PITCH ROLL YAW`, just below where AIRBRAKE appears. It disappears when no flight key is held.
   - Q/E give full rudder, much more than the instructor's own yaw: note whether that's too strong.
-  - Scroll throttle, Left Shift boost and Space airbrake behave the same with or without flight keys.
+  - Shift (accelerate) and Space (brake) behave the same with or without flight keys.
   - Typing in chat doesn't fly the jet: the throttle bar doesn't move, and neither AIRBRAKE nor MANUAL shows.
 - **Right:** keys feel like borrowing one axis of the stick while the instructor keeps flying the rest, and nothing jolts when you take or hand back control.
 
@@ -129,12 +129,12 @@ Each of these is a known risk the reviews flagged but the offline tests can't ju
 - **Roll reversals:** when you are inverted with the aim below you, or the aim is behind you at 150 m/s, the jet may do 2 or 3 roll reversals before settling. Is this ugly or acceptable?
 - **180 degree aim flick:** the camera offset springs linearly, so the camera may clip through the jet model for a frame or two. Is it distracting?
 - **Aim re-level after a loop:** the aim rolls back upright with a 1 s time constant, fading near vertical, so it takes about 3 s to settle once you come over the top. This changes what "mouse up" means mid-roll. Is that comfortable, or should it hold off while inverted?
-- **Idle glide:** with throttle at zero and no input, does it glide too floaty (too little drag, too much lift)?
+- **Idle braking:** Space now always pairs idle with the airbrake, so a clean idle glide is no longer flyable. Judge the brake instead, in the pedal throttle section below.
 - **Crash geometry:** collision now sweeps a box that rotates with the jet and matches the visible model's outer size: 9.1 m wide (wingspan), 4.5 m tall (belly to fin tip) and 15 m long. Crash clearance should now match the visible model: the explosion appears with the nose, belly or wingtip touching the surface it hit, not sunk into it and not short of it. The box is a bounding box, not the jet's shape, so the empty corners still count: the space beside the nose out to wingtip width, and the space above the nose up to fin-tip height. A low pass over a pillar top or a wall edge just ahead of the wings may crash without the jet visibly touching. Do hits look fair, and do the box corners ever crash you unfairly?
 - **Cursor stays locked:** the mouse stays centred the whole time, including after alt-tab, clicking, or respawn.
-- **Left Shift doesn't toggle shift-lock:** holding Left Shift for boost must not show Roblox's shift-lock icon or change the camera.
+- **Left Shift doesn't toggle shift-lock:** holding Left Shift to accelerate must not show Roblox's shift-lock icon or change the camera.
 - **Ctrl+Space:** no longer relevant, since Left Ctrl no longer changes the throttle (M1.7).
-- **Sticky Keys:** tapping Left Shift five times quickly can open the Windows Sticky Keys prompt. Does it happen when you tap boost?
+- **Sticky Keys:** tapping Left Shift five times quickly can open the Windows Sticky Keys prompt. Does it happen when you tap the accelerator?
 - **Studio shortcuts:** in Studio, keep "Respect Studio shortcuts when game has focus" off, or Ctrl+D or Ctrl+S may fire while you fly with D or S.
 - **Do the distances and rates feel right?** The 50 m and 10 m distances, the 10% per second per G damage rate and the 15% per second repair rate are all proposals. Is 50 m too much or too little warning at 1,000 km/h? Does repair take too long or too short? Does the 5 s death at 17 G feel too fast, too slow or right? Answer in numbers if you can. They are config values and cheap to change.
 - **Explosion look:** does the burst look like an explosion at your speed, or too small?
@@ -160,9 +160,13 @@ Overall feel (heavy? momentum? arcade moments?): ...
 Anything else: ...
 ```
 
-## M1.7 scroll throttle and boost
+## Pedal throttle (2026-12-11, replaces the M1.7 scroll throttle and boost)
 
-- **Do:** scroll the wheel up and down in flight. **Look for:** the throttle bar moves 5% per notch, up is more. Is that step right, and is the direction what you expect? The camera should not zoom.
-- **Do:** hold Left Shift, in open air more than 100 m from terrain. **Look for:** a strong kick of acceleration, a BOOST tag, and the airframe damage rising at about 15% per second, so you are destroyed in about 7 s of continuous boost. Release before that and check damage stays where it was.
-- **Do:** hold Left Shift within 100 m of terrain. **Look for:** the same acceleration, no damage, and PROTECTED. Damage you already had repairs.
-- **Judge:** is double afterburner thrust too much or too little? Is 15% per second the right cost? Should boost have a charge or a cooldown? Answer in numbers if you can: `boostThrustMultiplier` and `boostDamagePerSecond` in `F16.luau`.
+Shift and Space work like pedals. The scroll wheel no longer does anything and boost is gone.
+
+1. **Do:** spawn with no keys held. **Look for:** the jet settles at cruise, and the throttle bar sits at the afterburner mark with AB off.
+2. **Do:** hold Shift, then let go. **Look for:** while held, AB lights, the FOV kicks wider and speed builds. On release AB goes out at once and thrust eases back over about 1.5 s, with no jolt.
+3. **Do:** hold Space at speed, then let go. **Look for:** the jet slows hard, AIRBRAKE shows and the bar drops to empty. On release it recovers toward cruise.
+4. **Do:** hold Space through a long hard turn. **Look for:** measured headless, the speed falls from 900 to 540 km/h in about 2.3 s and below stall (about 270 km/h) after about 5 s. **Judge:** fair (let go in time), or punishing?
+5. **Do:** hold Shift and Space together in a turn. **Look for:** a tight turn that keeps more speed (it bottoms out around 310 km/h after 10 s).
+6. **Look for:** scrolling does nothing, Shift never damages the airframe, and no BOOST tag appears.
