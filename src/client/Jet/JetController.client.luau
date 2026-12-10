@@ -142,6 +142,7 @@ end
 
 local keyboardMix = KeyboardStick.initial()
 local manualAxes = noManualAxes()
+local instructorMemory = MouseAimInstructor.initialMemory()
 
 type CameraView = "chase" | "cockpit"
 local cameraView: CameraView = "chase"
@@ -175,6 +176,7 @@ local function respawn()
     hud:resetAirframeDisplay()
     input:reset(Quat.forward(AIR_START_HEADING))
     chaseCamera:reset()
+    cockpitCamera:reset()
     speedFieldOfView:reset()
     speedEffects:reset()
     jet:setCrashed(false)
@@ -182,6 +184,7 @@ local function respawn()
     secondsSinceProximitySample = 0
     keyboardMix = KeyboardStick.initial()
     manualAxes = noManualAxes()
+    instructorMemory = MouseAimInstructor.initialMemory()
     sampleProximity()
 end
 
@@ -209,6 +212,7 @@ local function crash(stateBeforeHit: Types.FlightState, contactPositionMeters: V
     alongTrackAccelerationMetersPerSecondSquared = 0
     keyboardMix = KeyboardStick.initial()
     manualAxes = noManualAxes()
+    instructorMemory = MouseAimInstructor.initialMemory()
     jet:setCrashed(true)
     jet:setPose(frozenState)
     spawnExplosion(contactPositionMeters)
@@ -243,12 +247,14 @@ end
 
 local function stickInputs(frameSeconds: number): Types.StickInputs
     local keys = input:keyStates()
-    local instructorInputs = MouseAimInstructor.compute(
+    local instructorInputs
+    instructorInputs, instructorMemory = MouseAimInstructor.compute(
         currentState,
         input:aimDirection(),
         input:throttle(),
         input:airbrakeHeld(),
-        F16
+        F16,
+        instructorMemory
     )
     local blended
     keyboardMix, blended = KeyboardStick.mix(keyboardMix, keys, instructorInputs, frameSeconds)
@@ -328,6 +334,7 @@ end
 local function switchCameraView()
     if cameraView == "chase" then
         cameraView = "cockpit"
+        cockpitCamera:reset()
     else
         cameraView = "chase"
         chaseCamera:reset()
@@ -339,7 +346,7 @@ local function updateActiveCamera(jetPivot: CFrame, frameSeconds: number)
         switchCameraView()
     end
     if cameraView == "cockpit" then
-        cockpitCamera:update(jetPivot, input:aimOrientation())
+        cockpitCamera:update(jetPivot, input:aimOrientation(), frameSeconds)
     else
         chaseCamera:update(jetPivot.Position, input:aimOrientation(), frameSeconds)
     end

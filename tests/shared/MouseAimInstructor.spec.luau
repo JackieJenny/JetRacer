@@ -54,7 +54,16 @@ local function aimAboveNose(angleRad: number): Vec3.Vec3
 end
 
 local function computeAt(aim: Vec3.Vec3): Types.StickInputs
-    return MouseAimInstructor.compute(cruiseState(), aim, CRUISE_THROTTLE, false, F16)
+    return (
+        MouseAimInstructor.compute(
+            cruiseState(),
+            aim,
+            CRUISE_THROTTLE,
+            false,
+            F16,
+            MouseAimInstructor.initialMemory()
+        )
+    )
 end
 
 local function configWithLimits(limits: Types.FlyByWireLimits): Types.AircraftConfig
@@ -73,11 +82,29 @@ local function alteredLimits(): Types.FlyByWireLimits
 end
 
 local function computeWith(aim: Vec3.Vec3, config: Types.AircraftConfig): Types.StickInputs
-    return MouseAimInstructor.compute(cruiseState(), aim, CRUISE_THROTTLE, false, config)
+    return (
+        MouseAimInstructor.compute(
+            cruiseState(),
+            aim,
+            CRUISE_THROTTLE,
+            false,
+            config,
+            MouseAimInstructor.initialMemory()
+        )
+    )
 end
 
 local function computeBraking(aim: Vec3.Vec3): Types.StickInputs
-    return MouseAimInstructor.compute(cruiseState(), aim, CRUISE_THROTTLE, true, F16)
+    return (
+        MouseAimInstructor.compute(
+            cruiseState(),
+            aim,
+            CRUISE_THROTTLE,
+            true,
+            F16,
+            MouseAimInstructor.initialMemory()
+        )
+    )
 end
 
 local function angleBetween(a: Vec3.Vec3, b: Vec3.Vec3): number
@@ -91,10 +118,12 @@ end
 local function flyTowards(aim: Vec3.Vec3, seconds: number): TrackingResult
     local state = cruiseState()
     local initialOffset = offsetFromAim(Quat.forward(state.orientation), aim)
+    local memory = MouseAimInstructor.initialMemory()
     local secondsToTrack: number? = nil
     local worstOvershootRad = 0
     for _ = 1, math.floor(seconds / Simulator.TIMESTEP + 0.5) do
-        local inputs = MouseAimInstructor.compute(state, aim, CRUISE_THROTTLE, false, F16)
+        local inputs
+        inputs, memory = MouseAimInstructor.compute(state, aim, CRUISE_THROTTLE, false, F16, memory)
         state = Simulator.step(state, inputs, F16, math.huge).state
         local nose = Quat.forward(state.orientation)
         local angleRad = angleBetween(nose, aim)
@@ -163,14 +192,12 @@ end)
 
 local function worstDriftAfterCapture(start: Types.FlightState, aim: Vec3.Vec3, seconds: number): number?
     local state = start
+    local memory = MouseAimInstructor.initialMemory()
     local worstDriftRad: number? = nil
     for _ = 1, math.floor(seconds / Simulator.TIMESTEP + 0.5) do
-        state = Simulator.step(
-            state,
-            MouseAimInstructor.compute(state, aim, CRUISE_THROTTLE, false, F16),
-            F16,
-            math.huge
-        ).state
+        local inputs
+        inputs, memory = MouseAimInstructor.compute(state, aim, CRUISE_THROTTLE, false, F16, memory)
+        state = Simulator.step(state, inputs, F16, math.huge).state
         local angleRad = angleBetween(Quat.forward(state.orientation), aim)
         if worstDriftRad ~= nil then
             worstDriftRad = math.max(worstDriftRad, angleRad)
@@ -207,11 +234,13 @@ TestKit.test("closed loop rolls an inverted jet upright onto an aim ahead", func
         Quat.fromAxisAngle(BODY_ROLL_AXIS, math.pi),
         CRUISE_AIRSPEED_METERS_PER_SECOND
     )
+    local memory = MouseAimInstructor.initialMemory()
     local rollReversals = 0
     local lastRollDirection = 0
     local secondsToUprightOnAim: number? = nil
     for _ = 1, math.floor(INVERTED_RECOVERY_DEADLINE_SECONDS / Simulator.TIMESTEP + 0.5) do
-        local inputs = MouseAimInstructor.compute(state, aim, CRUISE_THROTTLE, false, F16)
+        local inputs
+        inputs, memory = MouseAimInstructor.compute(state, aim, CRUISE_THROTTLE, false, F16, memory)
         if math.abs(inputs.roll) >= ROLL_REVERSAL_STICK_THRESHOLD then
             local rollDirection = math.sign(inputs.roll)
             if lastRollDirection ~= 0 and rollDirection ~= lastRollDirection then
@@ -233,9 +262,14 @@ TestKit.test("closed loop rolls an inverted jet upright onto an aim ahead", func
     )
 end)
 
-local DIVE_AIM_OFFSET_RAD = math.rad(20)
+local DIVE_AIM_OFFSET_RAD = math.rad(15)
 local DIVE_DEADLINE_SECONDS = 6
-local CLOSED_LOOP_DIVE_OFFSET_RAD = math.rad(30)
+local SHALLOW_DIVE_OFFSET_RAD = math.rad(15)
+local STEEP_DIVE_OFFSET_RAD = math.rad(30)
+local INSIDE_EXIT_OFFSET_RAD = math.rad(5)
+local ROLL_OVER_MINIMUM_ROLL_STICK = 0.5
+local ROLL_OVER_DEADLINE_SECONDS = 10
+local WINGS_LEVEL_TOLERANCE_RAD = math.rad(10)
 local PUSH_BAND_INSIDE_CLOCK_RAD = math.rad(150)
 local PULL_SIDE_CLOCK_RAD = math.rad(110)
 
@@ -271,13 +305,76 @@ TestKit.test("the push band reaches 40 degrees either side of straight below the
     TestKit.expectTrue(outside.roll > 0, "45 degrees off straight down rolls the canopy toward the aim")
 end)
 
-TestKit.test("closed loop dives onto an aim 30 degrees below level without rolling inverted", function()
-    local aim = aimAboveNose(-CLOSED_LOOP_DIVE_OFFSET_RAD)
+local function rollingOver(): MouseAimInstructor.Memory
+    return { rollingOverForDive = true }
+end
+
+TestKit.test("aim 30 degrees below the nose starts rolling over instead of pushing", function()
+    local inputs, memory = MouseAimInstructor.compute(
+        cruiseState(),
+        aimAboveNose(-STEEP_DIVE_OFFSET_RAD),
+        CRUISE_THROTTLE,
+        false,
+        F16,
+        MouseAimInstructor.initialMemory()
+    )
+    TestKit.expectTrue(memory.rollingOverForDive, "roll-over starts")
+    TestKit.expectTrue(math.abs(inputs.roll) > ROLL_OVER_MINIMUM_ROLL_STICK, "rolls hard")
+    TestKit.expectTrue(inputs.pitch > -NEUTRAL_STICK_TOLERANCE, "does not push")
+end)
+
+TestKit.test("aim 15 degrees below the nose pushes and stays out of roll-over", function()
+    local inputs, memory = MouseAimInstructor.compute(
+        cruiseState(),
+        aimAboveNose(-SHALLOW_DIVE_OFFSET_RAD),
+        CRUISE_THROTTLE,
+        false,
+        F16,
+        MouseAimInstructor.initialMemory()
+    )
+    TestKit.expectTrue(not memory.rollingOverForDive, "no roll-over")
+    TestKit.expectTrue(inputs.pitch < 0, "pitch stick forward")
+    TestKit.expectTrue(math.abs(inputs.roll) < NEUTRAL_STICK_TOLERANCE, "roll near neutral")
+end)
+
+TestKit.test("roll-over keeps going until the aim is within 8 degrees of the nose", function()
+    local held, heldMemory = MouseAimInstructor.compute(
+        cruiseState(),
+        aimAboveNose(-SHALLOW_DIVE_OFFSET_RAD),
+        CRUISE_THROTTLE,
+        false,
+        F16,
+        rollingOver()
+    )
+    TestKit.expectTrue(heldMemory.rollingOverForDive, "still rolling over at 15 degrees")
+    TestKit.expectTrue(math.abs(held.roll) > ROLL_OVER_MINIMUM_ROLL_STICK, "still rolls hard at 15 degrees")
+    local released, releasedMemory = MouseAimInstructor.compute(
+        cruiseState(),
+        aimAboveNose(-INSIDE_EXIT_OFFSET_RAD),
+        CRUISE_THROTTLE,
+        false,
+        F16,
+        rollingOver()
+    )
+    TestKit.expectTrue(not releasedMemory.rollingOverForDive, "roll-over ends at 5 degrees")
+    TestKit.expectTrue(released.pitch < 0, "pushes again at 5 degrees")
+end)
+
+type DiveResult = { everInverted: boolean, secondsToTrack: number?, endsWingsLevelOnAim: boolean }
+
+local function wingsLevelUpright(orientation: Quat.Quat): boolean
+    return Quat.up(orientation).y > 0
+        and math.abs(Quat.right(orientation).y) < math.sin(WINGS_LEVEL_TOLERANCE_RAD)
+end
+
+local function diveOnto(aim: Vec3.Vec3, seconds: number): DiveResult
     local state = cruiseState()
+    local memory = MouseAimInstructor.initialMemory()
     local secondsToTrack: number? = nil
     local everInverted = false
-    for _ = 1, math.floor(DIVE_DEADLINE_SECONDS / Simulator.TIMESTEP + 0.5) do
-        local inputs = MouseAimInstructor.compute(state, aim, CRUISE_THROTTLE, false, F16)
+    for _ = 1, math.floor(seconds / Simulator.TIMESTEP + 0.5) do
+        local inputs
+        inputs, memory = MouseAimInstructor.compute(state, aim, CRUISE_THROTTLE, false, F16, memory)
         state = Simulator.step(state, inputs, F16, math.huge).state
         everInverted = everInverted or Quat.up(state.orientation).y <= 0
         if
@@ -287,23 +384,49 @@ TestKit.test("closed loop dives onto an aim 30 degrees below level without rolli
             secondsToTrack = state.simTime
         end
     end
-    TestKit.expectTrue(not everInverted, "the canopy never points below the horizon")
+    local onAim = angleBetween(Quat.forward(state.orientation), aim) < TRACKING_TOLERANCE_RAD
+    return {
+        everInverted = everInverted,
+        secondsToTrack = secondsToTrack,
+        endsWingsLevelOnAim = onAim and wingsLevelUpright(state.orientation),
+    }
+end
+
+TestKit.test("closed loop dives onto an aim 15 degrees below level without rolling inverted", function()
+    local result = diveOnto(aimAboveNose(-SHALLOW_DIVE_OFFSET_RAD), DIVE_DEADLINE_SECONDS)
+    TestKit.expectTrue(not result.everInverted, "the canopy never points below the horizon")
     TestKit.expectTrue(
-        secondsToTrack ~= nil,
+        result.secondsToTrack ~= nil,
         string.format(
             "nose within 5 degrees of aim by %g s (got %s)",
             DIVE_DEADLINE_SECONDS,
-            tostring(secondsToTrack)
+            tostring(result.secondsToTrack)
         )
     )
 end)
 
+TestKit.test("closed loop rolls over onto an aim 30 degrees below level and ends upright", function()
+    local result = diveOnto(aimAboveNose(-STEEP_DIVE_OFFSET_RAD), ROLL_OVER_DEADLINE_SECONDS)
+    TestKit.expectTrue(result.everInverted, "rolls inverted on the way down")
+    TestKit.expectTrue(
+        result.secondsToTrack ~= nil,
+        string.format(
+            "nose within 5 degrees of aim by %g s (got %s)",
+            ROLL_OVER_DEADLINE_SECONDS,
+            tostring(result.secondsToTrack)
+        )
+    )
+    TestKit.expectTrue(result.endsWingsLevelOnAim, "ends wings level and on the aim")
+end)
+
 TestKit.test("throttle and airbrake pass through unchanged", function()
     local aim = aimRightOfNose(math.rad(45))
-    local braking = MouseAimInstructor.compute(cruiseState(), aim, 0.37, true, F16)
+    local braking =
+        MouseAimInstructor.compute(cruiseState(), aim, 0.37, true, F16, MouseAimInstructor.initialMemory())
     TestKit.expectEqual(braking.throttle, 0.37)
     TestKit.expectEqual(braking.airbrake, true)
-    local notBraking = MouseAimInstructor.compute(cruiseState(), aim, 1, false, F16)
+    local notBraking =
+        MouseAimInstructor.compute(cruiseState(), aim, 1, false, F16, MouseAimInstructor.initialMemory())
     TestKit.expectEqual(notBraking.throttle, 1)
     TestKit.expectEqual(notBraking.airbrake, false)
 end)

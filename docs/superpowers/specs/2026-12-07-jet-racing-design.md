@@ -144,6 +144,7 @@ roblox-jet-game/
 - The player moves an aim direction with the mouse (camera-relative, War Thunder style), shown as a reticle. The jet's current nose direction is shown as a second marker.
 - Each step, a controller (PD or similar) works out `StickInputs` that turn the nose toward the aim point. It rolls into the turn and pulls, the way War Thunder's instructor does, and respects the FBW limits.
 - **Owner decision (2026-12-10):** when the aim is mostly below the nose, within 40° either side of straight down as seen along the nose, the instructor pushes the nose down instead of rolling inverted and pulling. It rolls only to bring the belly toward the aim. Aims more to the side than below still roll into the turn and pull. This applies in chase and cockpit view.
+- **Owner decision (2026-12-11), revises the one above:** the push applies only while the aim is within 20° of the nose. Beyond 20° inside the band, the instructor rolls over and pulls. It keeps doing that until the aim is within 8° of the nose, then levels out. See `2026-12-11-dive-roll-over-design.md`.
 - It sits behind an interface so `ManualInput` can replace it later.
 
 ### 8.4 Collision

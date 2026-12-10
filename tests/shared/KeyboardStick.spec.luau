@@ -17,13 +17,31 @@ local function instructor(pitch: number, roll: number, yaw: number): KeyboardSti
     return { pitch = pitch, roll = roll, yaw = yaw }
 end
 
+local ROLL_BANK_HOLD_SECONDS = 0.75
+local FRAME_SECONDS = 1 / 60
+
 local function axisMix(
     keyValue: number,
     authority: number,
     held: boolean,
-    lastOutput: number
+    lastOutput: number,
+    releaseHoldSecondsRemaining: number
 ): KeyboardStick.AxisMix
-    return { keyValue = keyValue, authority = authority, held = held, lastOutput = lastOutput }
+    return {
+        keyValue = keyValue,
+        authority = authority,
+        held = held,
+        lastOutput = lastOutput,
+        releaseHoldSecondsRemaining = releaseHoldSecondsRemaining,
+    }
+end
+
+local function rollHeldRight(): KeyboardStick.AxisMix
+    return axisMix(1, 1, true, 1, ROLL_BANK_HOLD_SECONDS)
+end
+
+local function rollHoldFinished(): KeyboardStick.AxisMix
+    return axisMix(1, 1, false, 1, 0)
 end
 
 local function stateWithRoll(rollMix: KeyboardStick.AxisMix): KeyboardStick.MixState
@@ -64,8 +82,8 @@ TestKit.test("a held key on one axis leaves the other axes exactly on the instru
     TestKit.expectEqual(output.yaw, -0.13)
 end)
 
-TestKit.test("releasing a key blends back to the instructor at 6 per second", function()
-    local released = stateWithRoll(axisMix(1, 1, true, 1))
+TestKit.test("after the bank hold, roll blends back to the instructor at 6 per second", function()
+    local released = stateWithRoll(rollHoldFinished())
     local partway, partwayOutput = KeyboardStick.mix(released, keys({}), instructor(0, 0, 0), 0.1)
     TestKit.expectNear(partway.roll.authority, 0.4, 1e-12)
     TestKit.expectNear(partway.roll.keyValue, 0.4, 1e-12)
@@ -75,13 +93,13 @@ TestKit.test("releasing a key blends back to the instructor at 6 per second", fu
 end)
 
 TestKit.test("the release blend has no jump from one frame to the next", function()
-    local state = stateWithRoll(axisMix(1, 1, true, 1))
+    local state = stateWithRoll(rollHeldRight())
     local previousOutput = 1
-    local frameSeconds = 1 / 60
+    local frameSeconds = FRAME_SECONDS
     local largestKeyToInstructorGap = 2
     local releaseRatePerSecond = 6
     local largestStepAllowed = releaseRatePerSecond * frameSeconds * (largestKeyToInstructorGap + 1)
-    for _ = 1, 30 do
+    for _ = 1, 90 do
         local output
         state, output = KeyboardStick.mix(state, keys({}), instructor(0, -0.5, 0), frameSeconds)
         TestKit.expectTrue(
@@ -94,7 +112,7 @@ TestKit.test("the release blend has no jump from one frame to the next", functio
 end)
 
 TestKit.test("re-pressing mid-blend moves at most 4 times dt from the previous output", function()
-    local state = stateWithRoll(axisMix(1, 1, true, 1))
+    local state = stateWithRoll(rollHeldRight())
     local releaseOutput
     state, releaseOutput = KeyboardStick.mix(state, keys({}), instructor(0, -0.5, 0), 0.05)
     local frameSeconds = 1 / 60
@@ -108,7 +126,7 @@ end)
 
 TestKit.test("both keys on one axis decay toward 0 without crossing it and keep authority", function()
     local both = keys({ rollLeft = true, rollRight = true })
-    local state = stateWithRoll(axisMix(0.5, 1, true, 0.5))
+    local state = stateWithRoll(axisMix(0.5, 1, true, 0.5, ROLL_BANK_HOLD_SECONDS))
     local previous = 0.5
     for _ = 1, 30 do
         local output
@@ -130,6 +148,43 @@ TestKit.test("a single huge step lands every value exactly on its target", funct
     TestKit.expectEqual(releasedOutput.pitch, 0.25)
     TestKit.expectEqual(releasedState.pitch.authority, 0)
     TestKit.expectEqual(releasedState.pitch.keyValue, 0)
+end)
+
+TestKit.test("releasing a roll key holds the bank for 0.75 s, then hands roll back", function()
+    local state = stateWithRoll(rollHeldRight())
+    local output
+    local instructorRoll = instructor(0, -0.5, 0)
+    for _ = 1, 42 do
+        state, output = KeyboardStick.mix(state, keys({}), instructorRoll, FRAME_SECONDS)
+    end
+    TestKit.expectEqual(state.roll.authority, 1)
+    TestKit.expectEqual(output.roll, 0)
+    for _ = 1, 30 do
+        state, output = KeyboardStick.mix(state, keys({}), instructorRoll, FRAME_SECONDS)
+    end
+    TestKit.expectEqual(state.roll.authority, 0)
+    TestKit.expectEqual(output.roll, -0.5)
+end)
+
+TestKit.test("a long frame spends the rest of the bank hold, then blends", function()
+    local state = stateWithRoll(rollHeldRight())
+    local released, output =
+        KeyboardStick.mix(state, keys({}), instructor(0, 0, 0), ROLL_BANK_HOLD_SECONDS + 0.1)
+    TestKit.expectNear(released.roll.authority, 0.4, 1e-12)
+    TestKit.expectEqual(released.roll.releaseHoldSecondsRemaining, 0)
+    TestKit.expectEqual(output.roll, 0)
+end)
+
+TestKit.test("pitch and yaw keys hand back at once with no hold", function()
+    local held = KeyboardStick.mix(
+        KeyboardStick.initial(),
+        keys({ pitchUp = true, yawLeft = true }),
+        instructor(0, 0, 0),
+        10
+    )
+    local released = KeyboardStick.mix(held, keys({}), instructor(0, 0, 0), 0.1)
+    TestKit.expectNear(released.pitch.authority, 0.4, 1e-12)
+    TestKit.expectNear(released.yaw.authority, 0.4, 1e-12)
 end)
 
 TestKit.test("heldAxes reports only the axes with a key down", function()

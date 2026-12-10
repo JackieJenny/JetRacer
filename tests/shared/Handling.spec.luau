@@ -73,21 +73,25 @@ end
 
 local function step(
     state: Types.FlightState,
+    memory: MouseAimInstructor.Memory,
     aim: Vec3.Vec3,
     throttle: number,
     airbrake: boolean
-): Types.StepResult
-    local inputs = MouseAimInstructor.compute(state, aim, throttle, airbrake, F16)
-    return Simulator.step(state, inputs, F16, math.huge)
+): (Types.StepResult, MouseAimInstructor.Memory)
+    local inputs, nextMemory = MouseAimInstructor.compute(state, aim, throttle, airbrake, F16, memory)
+    return Simulator.step(state, inputs, F16, math.huge), nextMemory
 end
 
 local function secondsToSettle(aim: Vec3.Vec3, airspeed: number, watchSeconds: number): (number?, number)
     local state = startAt(airspeed)
+    local memory = MouseAimInstructor.initialMemory()
     local initialOffset = offsetFromAim(Quat.forward(state.orientation), aim)
     local settledSince: number? = nil
     local worstOvershootRad = 0
     for stepIndex = 1, stepCountFor(watchSeconds) do
-        state = step(state, aim, SETTLE_THROTTLE, false).state
+        local result
+        result, memory = step(state, memory, aim, SETTLE_THROTTLE, false)
+        state = result.state
         local nose = Quat.forward(state.orientation)
         local angleRad = angleBetween(nose, aim)
         if Vec3.dot(offsetFromAim(nose, aim), initialOffset) < 0 then
@@ -104,10 +108,13 @@ end
 
 local function secondsForHalfTurn(airspeed: number): number?
     local state = startAt(airspeed)
+    local memory = MouseAimInstructor.initialMemory()
     local turnedRad = 0
     local previousHeading = headingOf(state.velocity)
     for stepIndex = 1, stepCountFor(HALF_TURN_WATCH_SECONDS) do
-        state = step(state, levelRightOfNose(state), FULL_THROTTLE, false).state
+        local result
+        result, memory = step(state, memory, levelRightOfNose(state), FULL_THROTTLE, false)
+        state = result.state
         local heading = headingOf(state.velocity)
         turnedRad += math.abs(wrappedAngle(heading - previousHeading))
         previousHeading = heading
@@ -157,10 +164,12 @@ end)
 
 TestKit.test("airbrake alone at full burner takes 250 m/s below 185 m/s within 4 s", function()
     local state = startAt(CRUISE_AIRSPEED)
+    local memory = MouseAimInstructor.initialMemory()
     local ahead = Quat.forward(state.orientation)
     local airspeed = CRUISE_AIRSPEED
     for _ = 1, stepCountFor(BRAKE_STRAIGHT_SECONDS) do
-        local result = step(state, ahead, FULL_THROTTLE, true)
+        local result
+        result, memory = step(state, memory, ahead, FULL_THROTTLE, true)
         state = result.state
         airspeed = result.telemetry.airspeed
     end
@@ -172,11 +181,13 @@ end)
 
 TestKit.test("airbrake in a hard turn reaches 150 m/s within 3.5 s and keeps flying", function()
     local state = startAt(CRUISE_AIRSPEED)
+    local memory = MouseAimInstructor.initialMemory()
     local secondsToTarget: number? = nil
     local minimumAirspeed = math.huge
     local peakAoaRad = -math.huge
     for stepIndex = 1, stepCountFor(BRAKE_WATCH_SECONDS) do
-        local result = step(state, levelRightOfNose(state), FULL_THROTTLE, true)
+        local result
+        result, memory = step(state, memory, levelRightOfNose(state), FULL_THROTTLE, true)
         state = result.state
         minimumAirspeed = math.min(minimumAirspeed, result.telemetry.airspeed)
         peakAoaRad = math.max(peakAoaRad, result.telemetry.aoaRad)
@@ -236,9 +247,11 @@ end)
 TestKit.test("braked idle turns hold the airbrake AoA cap", function()
     for _, airspeed in { SLOW_AIRSPEED, CRUISE_AIRSPEED } do
         local state = startAt(airspeed)
+        local memory = MouseAimInstructor.initialMemory()
         local peakAoaRad = -math.huge
         for _ = 1, stepCountFor(BRAKE_WATCH_SECONDS) do
-            local result = step(state, levelRightOfNose(state), IDLE_THROTTLE, true)
+            local result
+            result, memory = step(state, memory, levelRightOfNose(state), IDLE_THROTTLE, true)
             state = result.state
             peakAoaRad = math.max(peakAoaRad, result.telemetry.aoaRad)
         end
