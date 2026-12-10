@@ -374,7 +374,6 @@ local function onHudStep(frameSeconds: number)
                 airbrake = input:airbrakeHeld(),
                 manualAxes = manualAxes,
             },
-            currentState.engineSpool,
             currentState.airframe,
             latestProximity,
             frameSeconds,

@@ -1,5 +1,6 @@
 --!strict
 local AirframeDamage = require("./FlightModel/AirframeDamage")
+local Engine = require("./FlightModel/Engine")
 local Types = require("./Types")
 local Units = require("./Units")
 
@@ -102,6 +103,10 @@ function HudFormat.airframeStatus(
         return "REPAIRING"
     end
     return nil
+end
+
+function HudFormat.isAfterburnerLit(throttleSetting: number): boolean
+    return throttleSetting > Engine.AFTERBURNER_THRESHOLD
 end
 
 return HudFormat

@@ -3,6 +3,7 @@ local TestKit = require("../TestKit")
 local AirframeDamage = require("../../src/shared/FlightModel/AirframeDamage")
 local F16 = require("../../src/shared/Aircraft/F16")
 local HudFormat = require("../../src/shared/HudFormat")
+local PedalThrottle = require("../../src/shared/Control/PedalThrottle")
 
 TestKit.test("speed is shown in whole kilometres per hour", function()
     TestKit.expectEqual(HudFormat.formatSpeedKmh(250), "900 km/h")
@@ -187,3 +188,12 @@ end)
 TestKit.test("1 g near terrain has no protected tag", function()
     TestKit.expectEqual(HudFormat.airframeStatus(1, proximityFactorAt(55), 0, F16.airframe), nil)
 end)
+
+TestKit.test(
+    "the AB indicator follows the throttle setting: lit only at full, out at cruise and idle",
+    function()
+        TestKit.expectEqual(HudFormat.isAfterburnerLit(PedalThrottle.FULL_THROTTLE), true)
+        TestKit.expectEqual(HudFormat.isAfterburnerLit(PedalThrottle.CRUISE_THROTTLE), false)
+        TestKit.expectEqual(HudFormat.isAfterburnerLit(PedalThrottle.IDLE_THROTTLE), false)
+    end
+)

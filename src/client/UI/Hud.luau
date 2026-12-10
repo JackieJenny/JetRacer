@@ -386,7 +386,6 @@ function Hud.update(
     self: Hud,
     telemetry: Types.Telemetry,
     controls: HudControls,
-    engineSpool: number,
     airframe: Types.AirframeState,
     proximity: ProximitySensor.ProximityReading,
     frameSeconds: number,
@@ -416,7 +415,7 @@ function Hud.update(
         frameSeconds
     )
     self.throttleFill.Size = UDim2.fromScale(1, controls.throttle)
-    self.afterburnerLabel.Visible = engineSpool > Engine.AFTERBURNER_THRESHOLD
+    self.afterburnerLabel.Visible = HudFormat.isAfterburnerLit(controls.throttle)
     self.airbrakeLabel.Visible = controls.airbrake
     showManualAxes(self.manualLabel, controls.manualAxes)
     placeMarker(self.aimReticle, aimViewportPoint)
