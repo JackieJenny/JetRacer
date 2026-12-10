@@ -13,6 +13,7 @@ The throttle should work like a gas pedal, the way Ace Combat's does, instead of
 - **Left Shift is the accelerator.** Holding it sets full throttle, which is full afterburner.
 - **Boost is removed completely:** the extra boost thrust, the 0.15/s boost airframe damage and the BOOST HUD label.
 - **Space cuts the throttle to idle** and also deploys the airbrake (drag plus the raised G and AoA caps, as now).
+- **Airbrake kept as is after the retune check (2026-12-11).** `airbrakeDragCoefficient` stays 0.4 and the airbrake caps are unchanged. Holding Space through a long hard turn costs a stall: that's the player's risk to manage, and Shift + Space is the safe hard turn.
 
 ## Approaches considered
 
@@ -56,6 +57,16 @@ The airbrake was tuned at full throttle: 250 to 150 m/s in about 3 to 4 s in a h
 1. Measure in the headless sim, braking at idle in a hard turn and in a normal turn from 250 m/s at 1,000 m.
 2. Report the numbers to the owner.
 3. Only if long brake-turns approach stall, propose a lower `airbrakeDragCoefficient`. The owner decides. It isn't changed silently.
+
+### Measured result (headless, 250 m/s at 1,000 m, key held 10 s)
+
+| Case | To 150 m/s | Lowest speed |
+|---|---|---|
+| Hard turn, Space (idle + airbrake) | 2.3 s | 55 m/s (below 75 after about 5 s) |
+| Hard turn, Shift + Space | 2.6 s | 86 m/s |
+| Straight, Space | 4.2 s | 94 m/s |
+
+Lowering the drag doesn't stop the dip: even at zero drag the minimum is 69 m/s. Neither does a throttle floor: at 0.9 it's 73 m/s. The energy loss comes from the tighter turn the raised airbrake caps allow. The owner kept it as is.
 
 ## Non-goals
 
