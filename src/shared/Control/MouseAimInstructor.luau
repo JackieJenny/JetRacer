@@ -12,6 +12,8 @@ local DIRECTLY_BEHIND_TOLERANCE = 1e-6
 
 local AIM_ROLL_FULL_AUTHORITY_ANGLE_RAD = math.rad(8)
 local PUSH_BAND_HALF_ANGLE_RAD = math.rad(40)
+local DIVE_ROLL_OVER_ENTER_ANGLE_RAD = math.rad(20)
+local DIVE_ROLL_OVER_EXIT_ANGLE_RAD = math.rad(8)
 local ROLL_ANGLE_GAIN_PER_SEC = 2.5
 local ROLL_RATE_DAMPING_GAIN = 1.0
 local PITCH_ANGLE_GAIN_PER_SEC = 2.2
@@ -20,6 +22,14 @@ local YAW_ANGLE_GAIN_PER_RAD = 4
 local MAX_YAW_STICK = 0.3
 
 local MouseAimInstructor = {}
+
+export type Memory = {
+    rollingOverForDive: boolean,
+}
+
+function MouseAimInstructor.initialMemory(): Memory
+    return { rollingOverForDive = false }
+end
 
 local function rollRate(state: Types.FlightState): number
     return -state.bodyRate.z
@@ -47,25 +57,37 @@ local function isMostlyBelowNose(aimAcrossNose: Vec3.Vec3): boolean
     return math.abs(clockFromCanopyRad) > math.pi - PUSH_BAND_HALF_ANGLE_RAD
 end
 
-local function canopyTargetAcrossNose(aimBody: Vec3.Vec3): Vec3.Vec3
+local function nextRollingOverForDive(wasRollingOver: boolean, aimBody: Vec3.Vec3): boolean
+    local offNoseRad = angleOffNose(aimBody)
+    if wasRollingOver then
+        return offNoseRad > DIVE_ROLL_OVER_EXIT_ANGLE_RAD
+    end
+    return offNoseRad > DIVE_ROLL_OVER_ENTER_ANGLE_RAD and isMostlyBelowNose(directionAcrossNose(aimBody))
+end
+
+local function canopyTargetAcrossNose(aimBody: Vec3.Vec3, rollingOverForDive: boolean): Vec3.Vec3
     local aimAcrossNose = directionAcrossNose(aimBody)
-    if isMostlyBelowNose(aimAcrossNose) then
+    if not rollingOverForDive and isMostlyBelowNose(aimAcrossNose) then
         return Vec3.scale(aimAcrossNose, -1)
     end
     return aimAcrossNose
 end
 
-local function rollReferenceAcrossNose(orientation: Quat.Quat, aimBody: Vec3.Vec3): Vec3.Vec3
+local function rollReferenceAcrossNose(
+    orientation: Quat.Quat,
+    aimBody: Vec3.Vec3,
+    rollingOverForDive: boolean
+): Vec3.Vec3
     local aimAuthority = math.clamp(angleOffNose(aimBody) / AIM_ROLL_FULL_AUTHORITY_ANGLE_RAD, 0, 1)
     local worldUpBody = Quat.inverseRotate(orientation, WORLD_UP)
     return Vec3.add(
-        Vec3.scale(canopyTargetAcrossNose(aimBody), aimAuthority),
+        Vec3.scale(canopyTargetAcrossNose(aimBody, rollingOverForDive), aimAuthority),
         Vec3.scale(directionAcrossNose(worldUpBody), 1 - aimAuthority)
     )
 end
 
-local function rollErrorRad(orientation: Quat.Quat, aimBody: Vec3.Vec3): number
-    local reference = rollReferenceAcrossNose(orientation, aimBody)
+local function rollErrorRad(orientation: Quat.Quat, aimBody: Vec3.Vec3, rollingOverForDive: boolean): number
+    local reference = rollReferenceAcrossNose(orientation, aimBody, rollingOverForDive)
     return math.atan2(reference.x, reference.y)
 end
 
@@ -101,18 +123,20 @@ function MouseAimInstructor.compute(
     aimDirectionWorld: Vec3.Vec3,
     throttle: number,
     airbrake: boolean,
-    config: Types.AircraftConfig
-): Types.StickInputs
+    config: Types.AircraftConfig,
+    memory: Memory
+): (Types.StickInputs, Memory)
     local limits = FlyByWire.activeLimits(config, airbrake)
     local aimBody = aimInBodyFrame(state.orientation, aimDirectionWorld)
-    local rollError = rollErrorRad(state.orientation, aimBody)
+    local rollingOverForDive = nextRollingOverForDive(memory.rollingOverForDive, aimBody)
+    local rollError = rollErrorRad(state.orientation, aimBody, rollingOverForDive)
     return {
         pitch = pitchStick(state, aimBody, rollError, limits),
         roll = rollStick(state, rollError, limits),
         yaw = yawStick(aimBody),
         throttle = throttle,
         airbrake = airbrake,
-    }
+    }, { rollingOverForDive = rollingOverForDive }
 end
 
 return MouseAimInstructor
