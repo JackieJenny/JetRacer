@@ -259,7 +259,6 @@ local function stickInputs(frameSeconds: number): Types.StickInputs
         yaw = blended.yaw,
         throttle = instructorInputs.throttle,
         airbrake = instructorInputs.airbrake,
-        boost = input:boosting(),
     }
 end
 
@@ -374,7 +373,6 @@ local function onHudStep(frameSeconds: number)
                 throttle = input:throttle(),
                 airbrake = input:airbrakeHeld(),
                 manualAxes = manualAxes,
-                boost = input:boosting(),
             },
             currentState.engineSpool,
             currentState.airframe,

@@ -61,8 +61,6 @@ local MANUAL_LABEL_SIZE = UDim2.fromOffset(260, INDICATOR_TEXT_SIZE)
 local MANUAL_LABEL_GAP_PX = 6
 local MANUAL_LABEL_POSITION =
     UDim2.new(0.5, 0, 0, AIRBRAKE_LABEL_TOP_PX + INDICATOR_TEXT_SIZE + MANUAL_LABEL_GAP_PX)
-local BOOST_LABEL_POSITION =
-    UDim2.new(0.5, 0, 0, AIRBRAKE_LABEL_TOP_PX + 2 * (INDICATOR_TEXT_SIZE + MANUAL_LABEL_GAP_PX))
 
 local RETICLE_DIAMETER_PX = 30
 local NOSE_MARKER_SIZE_PX = 14
@@ -74,7 +72,7 @@ Hud.__index = Hud
 
 export type ManualAxes = { pitch: boolean, roll: boolean, yaw: boolean }
 
-export type HudControls = { throttle: number, airbrake: boolean, manualAxes: ManualAxes, boost: boolean }
+export type HudControls = { throttle: number, airbrake: boolean, manualAxes: ManualAxes }
 
 type Readouts = {
     speed: TextLabel,
@@ -102,7 +100,6 @@ export type Hud = typeof(setmetatable(
         afterburnerLabel: TextLabel,
         airbrakeLabel: TextLabel,
         manualLabel: TextLabel,
-        boostLabel: TextLabel,
         aimReticle: Frame,
         noseMarker: Frame,
         radarParams: RaycastParams,
@@ -271,16 +268,6 @@ local function showManualAxes(label: TextLabel, manualAxes: ManualAxes)
     end
 end
 
-local function newBoostLabel(parent: Instance): TextLabel
-    local label = newLabel("Boost", INDICATOR_TEXT_SIZE, AFTERBURNER_COLOR, parent)
-    label.Text = "BOOST"
-    label.AnchorPoint = Vector2.new(0.5, 0)
-    label.Position = BOOST_LABEL_POSITION
-    label.Size = INDICATOR_LABEL_SIZE
-    label.Visible = false
-    return label
-end
-
 local function newMarker(name: string, sizePx: number, rotationDeg: number, parent: Instance): Frame
     local marker = Instance.new("Frame")
     marker.Name = name
@@ -327,7 +314,6 @@ function Hud.new(playerGui: PlayerGui, radarIgnore: { Instance }, airframeLimits
         afterburnerLabel = afterburnerLabel,
         airbrakeLabel = newAirbrakeLabel(screenGui),
         manualLabel = newManualLabel(screenGui),
-        boostLabel = newBoostLabel(screenGui),
         aimReticle = newAimReticle(screenGui),
         noseMarker = newMarker("NoseMarker", NOSE_MARKER_SIZE_PX, NOSE_MARKER_ROTATION_DEG, screenGui),
         radarParams = newRadarParams(radarIgnore),
@@ -421,8 +407,7 @@ function Hud.update(
             telemetry.loadFactorG,
             telemetry.proximityFactor,
             airframe.damage,
-            self.airframeLimits,
-            controls.boost
+            self.airframeLimits
         )
     )
     showProximityWarning(
@@ -434,7 +419,6 @@ function Hud.update(
     self.afterburnerLabel.Visible = engineSpool > Engine.AFTERBURNER_THRESHOLD
     self.airbrakeLabel.Visible = controls.airbrake
     showManualAxes(self.manualLabel, controls.manualAxes)
-    self.boostLabel.Visible = controls.boost
     placeMarker(self.aimReticle, aimViewportPoint)
     placeMarker(self.noseMarker, noseViewportPoint)
 end
