@@ -91,12 +91,10 @@ function HudFormat.airframeStatus(
     loadFactorG: number,
     proximityFactor: number,
     damage: number,
-    limits: Types.AirframeLimits,
-    boosting: boolean?
+    limits: Types.AirframeLimits
 ): AirframeStatus?
-    local netDamageRate =
-        AirframeDamage.netDamageRatePerSecond(loadFactorG, proximityFactor, limits, boosting)
-    local isStressed = isBeyondDamageOnset(loadFactorG, limits) or boosting == true
+    local netDamageRate = AirframeDamage.netDamageRatePerSecond(loadFactorG, proximityFactor, limits)
+    local isStressed = isBeyondDamageOnset(loadFactorG, limits)
     if isStressed and netDamageRate <= 0 then
         return "PROTECTED"
     end

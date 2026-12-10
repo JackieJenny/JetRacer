@@ -14,7 +14,6 @@ export type StickInputs = {
     yaw: number,
     throttle: number,
     airbrake: boolean,
-    boost: boolean?,
 }
 
 export type AirframeState = {
@@ -29,7 +28,6 @@ export type AirframeLimits = {
     fullProximityMeters: number,
     proximityRangeMeters: number,
     healPerSecond: number,
-    boostDamagePerSecond: number,
 }
 
 export type InertiaKgM2 = { xx: number, yy: number, zz: number, xz: number }
@@ -70,7 +68,6 @@ export type AircraftConfig = {
     actuatorRateRadPerSec: number,
     militaryThrustN: Table1D,
     afterburnerThrustN: Table1D,
-    boostThrustMultiplier: number,
     spoolTimeConstantSec: number,
     fbw: FlyByWireLimits,
     airbrakeFbw: FlyByWireLimits,

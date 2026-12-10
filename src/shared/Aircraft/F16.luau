@@ -134,7 +134,6 @@ local F16: Types.AircraftConfig = {
     actuatorRateRadPerSec = math.rad(120),
     militaryThrustN = Lookup.table1D(MACH_BREAKPOINTS, MILITARY_THRUST_N_AT_EACH_MACH),
     afterburnerThrustN = Lookup.table1D(MACH_BREAKPOINTS, AFTERBURNER_THRUST_N_AT_EACH_MACH),
-    boostThrustMultiplier = 2,
     spoolTimeConstantSec = 1.5,
     fbw = { maxPositiveG = 12, maxNegativeG = -4, maxAoaRad = math.rad(28), maxRollRateRadPerSec = 5.5 },
     airbrakeFbw = {
@@ -150,7 +149,6 @@ local F16: Types.AircraftConfig = {
         fullProximityMeters = 10,
         proximityRangeMeters = 100,
         healPerSecond = 0.15,
-        boostDamagePerSecond = 0.15,
     },
     collisionBox = {
         sizeM = Vec3.new(
@@ -160,7 +158,7 @@ local F16: Types.AircraftConfig = {
         ),
         centerOffsetM = Vec3.new(0, (MODEL_FIN_TIP_ABOVE_PIVOT_M - MODEL_BELLY_BELOW_PIVOT_M) / 2, 0),
     },
-    flightModelVersion = 2,
+    flightModelVersion = 3,
 }
 
 return F16

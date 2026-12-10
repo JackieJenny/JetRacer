@@ -184,23 +184,6 @@ TestKit.test("flash phase stays within one cycle and is visible in the first hal
     TestKit.expectEqual(visible, phase < 0.5)
 end)
 
-TestKit.test("boosting near terrain is protected, even at 1 g", function()
-    TestKit.expectEqual(
-        HudFormat.airframeStatus(1, proximityFactorAt(55), 0, F16.airframe, true),
-        "PROTECTED"
-    )
-    TestKit.expectEqual(
-        HudFormat.airframeStatus(1, proximityFactorAt(10), 0.3, F16.airframe, true),
-        "PROTECTED"
-    )
-end)
-
-TestKit.test("boosting beyond 100 m is losing health, so it is not protected", function()
-    TestKit.expectEqual(HudFormat.airframeStatus(1, proximityFactorAt(100), 0, F16.airframe, true), nil)
-    TestKit.expectEqual(HudFormat.airframeStatus(1, proximityFactorAt(130), 0.3, F16.airframe, true), nil)
-end)
-
-TestKit.test("not boosting at 1 g near terrain still has no protected tag", function()
-    TestKit.expectEqual(HudFormat.airframeStatus(1, proximityFactorAt(55), 0, F16.airframe, false), nil)
+TestKit.test("1 g near terrain has no protected tag", function()
     TestKit.expectEqual(HudFormat.airframeStatus(1, proximityFactorAt(55), 0, F16.airframe), nil)
 end)

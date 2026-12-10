@@ -26,11 +26,9 @@ end
 function AirframeDamage.netDamageRatePerSecond(
     loadFactorG: number,
     proximityFactor: number,
-    limits: Types.AirframeLimits,
-    boosting: boolean?
+    limits: Types.AirframeLimits
 ): number
-    local boostDamageRate = if boosting == true then limits.boostDamagePerSecond else 0
-    local damageRate = limits.damagePerGPerSecond * excessLoadFactorG(loadFactorG, limits) + boostDamageRate
+    local damageRate = limits.damagePerGPerSecond * excessLoadFactorG(loadFactorG, limits)
     local damageShare = if proximityFactor > 0 then 0 else 1
     return damageRate * damageShare - limits.healPerSecond * proximityFactor
 end
@@ -40,11 +38,10 @@ function AirframeDamage.advance(
     loadFactorG: number,
     proximityMeters: number,
     limits: Types.AirframeLimits,
-    dt: number,
-    boosting: boolean?
+    dt: number
 ): Types.AirframeState
     local proximityFactor = AirframeDamage.proximityFactor(proximityMeters, limits)
-    local netRate = AirframeDamage.netDamageRatePerSecond(loadFactorG, proximityFactor, limits, boosting)
+    local netRate = AirframeDamage.netDamageRatePerSecond(loadFactorG, proximityFactor, limits)
     local damage = clamp01(airframe.damage + netRate * dt)
     return { damage = damage, destroyed = airframe.destroyed or damage >= DESTROYED_DAMAGE }
 end

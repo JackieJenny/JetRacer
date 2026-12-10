@@ -102,7 +102,6 @@ local function sanitizedInputs(state: Types.FlightState, inputs: Types.StickInpu
         yaw = stickAxis(inputs.yaw),
         throttle = math.clamp(finiteOr(inputs.throttle, state.engineSpool), 0, 1),
         airbrake = inputs.airbrake == true,
-        boost = inputs.boost == true,
     }
 end
 
@@ -122,10 +121,7 @@ function Simulator.step(
 
     local aero = Aerodynamics.compute(state, config)
     local densityRatio = Atmosphere.densityAt(state.position.y) / SEA_LEVEL_DENSITY
-    local boostThrustN = if appliedInputs.boost
-        then Engine.boostThrust(aero.mach, densityRatio, config)
-        else 0
-    local thrustN = Engine.thrust(state.engineSpool, aero.mach, densityRatio, config) + boostThrustN
+    local thrustN = Engine.thrust(state.engineSpool, aero.mach, densityRatio, config)
     local airframeForceBody = if appliedInputs.airbrake
         then Vec3.add(aero.forceBody, Aerodynamics.airbrakeForceBody(aero, config))
         else aero.forceBody
@@ -161,8 +157,7 @@ function Simulator.step(
                 loadFactorG,
                 sanitizedProximity,
                 config.airframe,
-                dt,
-                appliedInputs.boost
+                dt
             ),
             simTime = state.simTime + dt,
         },

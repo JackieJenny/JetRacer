@@ -43,10 +43,4 @@ function Engine.thrust(
     return machThrustN * clampedDensityRatio
 end
 
-function Engine.boostThrust(mach: number, densityRatio: number, config: Types.AircraftConfig): number
-    local clampedDensityRatio = math.clamp(densityRatio, 0, DENSEST_AIR_RATIO)
-    local afterburnerThrustN = Lookup.sample1D(config.afterburnerThrustN, mach)
-    return afterburnerThrustN * (config.boostThrustMultiplier - 1) * clampedDensityRatio
-end
-
 return Engine

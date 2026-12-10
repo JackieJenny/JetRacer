@@ -28,20 +28,6 @@ local function hold(
     return current
 end
 
-local function holdBoosting(
-    airframe: Types.AirframeState,
-    loadFactorG: number,
-    proximityMeters: number,
-    seconds: number
-): Types.AirframeState
-    local steps = math.floor(seconds / STEP_SECONDS + 0.5)
-    local current = airframe
-    for _ = 1, steps do
-        current = AirframeDamage.advance(current, loadFactorG, proximityMeters, limits, STEP_SECONDS, true)
-    end
-    return current
-end
-
 local function damaged(damage: number): Types.AirframeState
     return { damage = damage, destroyed = false }
 end
@@ -178,55 +164,3 @@ TestKit.test("advance does not mutate its input", function()
     TestKit.expectEqual(airframe.damage, 0.4)
     TestKit.expectEqual(airframe.destroyed, false)
 end)
-
-TestKit.test("boosting at 1 g with nothing nearby deals 0.15 damage per second", function()
-    local airframe = holdBoosting(AirframeDamage.initial(), REST_LOAD_FACTOR_G, NOTHING_NEARBY_METERS, 1)
-    TestKit.expectNear(airframe.damage, 0.15, TOLERANCE)
-end)
-
-TestKit.test("boost damage adds to over-G damage: 17 g boosting deals 0.35 per second", function()
-    local airframe = holdBoosting(AirframeDamage.initial(), 17, NOTHING_NEARBY_METERS, 1)
-    TestKit.expectNear(airframe.damage, 0.35, TOLERANCE)
-end)
-
-TestKit.test("boosting inside 100 m takes no damage, at full and at half proximity", function()
-    TestKit.expectEqual(holdBoosting(AirframeDamage.initial(), 17, FULL_PROTECTION_METERS, 5).damage, 0)
-    TestKit.expectEqual(holdBoosting(AirframeDamage.initial(), 17, HALF_PROTECTION_METERS, 5).damage, 0)
-    TestKit.expectEqual(holdBoosting(AirframeDamage.initial(), 17, JUST_INSIDE_RANGE_METERS, 5).damage, 0)
-end)
-
-TestKit.test("boosting at 100 m and just beyond takes the full 0.15 damage per second", function()
-    TestKit.expectNear(
-        holdBoosting(AirframeDamage.initial(), REST_LOAD_FACTOR_G, limits.proximityRangeMeters, 1).damage,
-        0.15,
-        TOLERANCE
-    )
-    TestKit.expectNear(
-        holdBoosting(AirframeDamage.initial(), REST_LOAD_FACTOR_G, JUST_BEYOND_RANGE_METERS, 1).damage,
-        0.15,
-        TOLERANCE
-    )
-end)
-
-TestKit.test("a damaged airframe still heals while boosting inside the range", function()
-    local airframe = holdBoosting(damaged(0.6), REST_LOAD_FACTOR_G, FULL_PROTECTION_METERS, 2)
-    TestKit.expectNear(airframe.damage, 0.3, TOLERANCE)
-end)
-
-TestKit.test(
-    "net damage rate with boost is the boost rate outside the range and healing only inside",
-    function()
-        local function boostedNetAt(loadFactorG: number, distanceMeters: number): number
-            return AirframeDamage.netDamageRatePerSecond(
-                loadFactorG,
-                AirframeDamage.proximityFactor(distanceMeters, limits),
-                limits,
-                true
-            )
-        end
-        TestKit.expectNear(boostedNetAt(REST_LOAD_FACTOR_G, NOTHING_NEARBY_METERS), 0.15, TOLERANCE)
-        TestKit.expectNear(boostedNetAt(17, NOTHING_NEARBY_METERS), 0.35, TOLERANCE)
-        TestKit.expectNear(boostedNetAt(17, HALF_PROTECTION_METERS), -0.075, TOLERANCE)
-        TestKit.expectNear(boostedNetAt(17, FULL_PROTECTION_METERS), -0.15, TOLERANCE)
-    end
-)

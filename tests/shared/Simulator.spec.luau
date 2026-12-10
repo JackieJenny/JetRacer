@@ -338,10 +338,6 @@ TestKit.test("a non-boolean airbrake counts as off", function()
     end
 end)
 
-local function boostStick(): Types.StickInputs
-    return { pitch = 0, roll = 0, yaw = 0, throttle = CRUISE_THROTTLE, airbrake = false, boost = true }
-end
-
 local function airbrakePull(): Types.StickInputs
     return { pitch = 1, roll = 0, yaw = 0, throttle = CRUISE_THROTTLE, airbrake = true }
 end
@@ -395,53 +391,29 @@ end)
 
 local BOOST_SECONDS = 3
 
-TestKit.test("boost accelerates the jet harder than the same throttle without it", function()
-    local withoutBoost = flyFor(cruiseState(), stick(0, CRUISE_THROTTLE), BOOST_SECONDS)
-    local withBoost = flyFor(cruiseState(), boostStick(), BOOST_SECONDS)
-    TestKit.expectTrue(
-        Vec3.length(withBoost.velocity) > Vec3.length(withoutBoost.velocity) + 20,
-        "boost adds at least 20 m/s over 3 s"
-    )
-end)
-
-TestKit.test("boost with nothing nearby accumulates airframe damage at the boost rate", function()
-    local boosted = flyFor(cruiseState(), boostStick(), 1, math.huge)
-    TestKit.expectNear(boosted.airframe.damage, F16.airframe.boostDamagePerSecond, 1e-6)
-end)
-
-TestKit.test("the same boost near terrain takes no damage and flies identically", function()
-    local exposed = flyFor(cruiseState(), boostStick(), BOOST_SECONDS, math.huge)
-    local protected = flyFor(cruiseState(), boostStick(), BOOST_SECONDS, NEAR_TERRAIN_METERS)
-    TestKit.expectEqual(protected.airframe.damage, 0)
-    expectSameState(protected, exposed)
-end)
-
-TestKit.test("a non-boolean boost counts as off", function()
-    local expected = flyFor(cruiseState(), stick(0, CRUISE_THROTTLE), SANITIZE_SECONDS)
-    for _, notABoolean in { 1, "true", {} } do
+TestKit.test("a stale boost field changes nothing", function()
+    local expected = flyFor(cruiseState(), stick(0, CRUISE_THROTTLE), BOOST_SECONDS, math.huge)
+    TestKit.expectEqual(expected.airframe.damage, 0)
+    for _, staleBoost in { true, 1, "true", {} } do
         local inputs = stick(0, CRUISE_THROTTLE)
-        inputs.boost = notABoolean :: any
-        expectSameState(flyFor(cruiseState(), inputs, SANITIZE_SECONDS), expected)
+        local untypedInputs = inputs :: any
+        untypedInputs.boost = staleBoost
+        local flown = flyFor(cruiseState(), inputs, BOOST_SECONDS, math.huge)
+        expectSameState(flown, expected)
+        TestKit.expectEqual(flown.airframe.damage, 0)
     end
-end)
-
-TestKit.test("boost is deterministic", function()
-    expectSameState(
-        flyFor(cruiseState(), boostStick(), BOOST_SECONDS),
-        flyFor(cruiseState(), boostStick(), BOOST_SECONDS)
-    )
 end)
 
 local AIRBRAKE_SECONDS = 3
 local AIRBRAKE_MIN_EXTRA_SLOWDOWN_METERS_PER_SECOND = 10
 
-local function airbrakeStick(boost: boolean): Types.StickInputs
-    return { pitch = 0, roll = 0, yaw = 0, throttle = CRUISE_THROTTLE, airbrake = true, boost = boost }
+local function airbrakeStick(): Types.StickInputs
+    return { pitch = 0, roll = 0, yaw = 0, throttle = CRUISE_THROTTLE, airbrake = true }
 end
 
 TestKit.test("airbrake slows the jet more than the same flight without it", function()
     local unbraked = flyFor(cruiseState(), stick(0, CRUISE_THROTTLE), AIRBRAKE_SECONDS)
-    local braked = flyFor(cruiseState(), airbrakeStick(false), AIRBRAKE_SECONDS)
+    local braked = flyFor(cruiseState(), airbrakeStick(), AIRBRAKE_SECONDS)
     TestKit.expectTrue(
         Vec3.length(braked.velocity)
             < Vec3.length(unbraked.velocity) - AIRBRAKE_MIN_EXTRA_SLOWDOWN_METERS_PER_SECOND,
@@ -449,17 +421,9 @@ TestKit.test("airbrake slows the jet more than the same flight without it", func
     )
 end)
 
-TestKit.test("airbrake with boost is deterministic and both apply", function()
-    local both = flyFor(cruiseState(), airbrakeStick(true), AIRBRAKE_SECONDS)
-    expectSameState(both, flyFor(cruiseState(), airbrakeStick(true), AIRBRAKE_SECONDS))
-    local brakeOnly = flyFor(cruiseState(), airbrakeStick(false), AIRBRAKE_SECONDS)
-    local boostOnly = flyFor(cruiseState(), boostStick(), AIRBRAKE_SECONDS)
-    TestKit.expectTrue(
-        Vec3.length(both.velocity) > Vec3.length(brakeOnly.velocity),
-        "boost still adds thrust"
-    )
-    TestKit.expectTrue(
-        Vec3.length(both.velocity) < Vec3.length(boostOnly.velocity),
-        "airbrake still adds drag"
+TestKit.test("airbrake is deterministic", function()
+    expectSameState(
+        flyFor(cruiseState(), airbrakeStick(), AIRBRAKE_SECONDS),
+        flyFor(cruiseState(), airbrakeStick(), AIRBRAKE_SECONDS)
     )
 end)

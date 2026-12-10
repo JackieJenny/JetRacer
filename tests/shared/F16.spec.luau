@@ -121,7 +121,7 @@ end)
 
 TestKit.test("identity and versioning fields", function()
     TestKit.expectEqual(F16.id, "F16")
-    TestKit.expectEqual(F16.flightModelVersion, 2)
+    TestKit.expectEqual(F16.flightModelVersion, 3)
 end)
 
 TestKit.test("collision box encloses the visible jet model", function()
@@ -143,9 +143,4 @@ TestKit.test("airframe proximity band and rates are sane", function()
     )
     TestKit.expectTrue(airframe.damagePerGPerSecond > 0, "damage rate is positive")
     TestKit.expectTrue(airframe.healPerSecond > 0, "heal rate is positive")
-end)
-
-TestKit.test("boost is stronger than the afterburner and costs airframe health", function()
-    TestKit.expectTrue(F16.boostThrustMultiplier > 1, "boost thrust multiplier is above 1")
-    TestKit.expectTrue(F16.airframe.boostDamagePerSecond > 0, "boost damage rate is positive")
 end)
